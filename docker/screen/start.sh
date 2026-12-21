@@ -13,13 +13,22 @@ x11vnc -storepasswd "$SCREEN_PASSWORD" "$HOME/.vnc/passwd" >/dev/null 2>&1
 # port. MIT-SHM is off because shared memory doesn't cross containers.
 Xvfb :0 -screen 0 "${SIZE}x24" -listen tcp -nolisten unix -ac -extension MIT-SHM &
 
-for _ in $(seq 1 50); do
-  [ -e /tmp/.X0-lock ] && break
+# Wait until the screen answers on its TCP port. The lock file shows up before
+# Xvfb is listening, so it isn't a reliable signal.
+ready=0
+for _ in $(seq 1 100); do
+  if (exec 3<>/dev/tcp/127.0.0.1/6000) 2>/dev/null; then ready=1; break; fi
   sleep 0.1
 done
+if [ "$ready" -ne 1 ]; then
+  echo "[screen] Xvfb did not start listening on port 6000" >&2
+  exit 1
+fi
 
 # VNC stays inside the container; only noVNC (6080) is published.
-x11vnc -display :0 -rfbauth "$HOME/.vnc/passwd" -localhost -forever -shared -quiet -noxdamage -noshm &
+# localhost:0, not :0: with -nolisten unix there is no socket file, so a bare
+# :0 can't be opened and x11vnc exits right away.
+x11vnc -display localhost:0 -rfbauth "$HOME/.vnc/passwd" -localhost -forever -shared -quiet -noxdamage -noshm &
 
 websockify --web /usr/share/novnc 6080 localhost:5900 &
 
