@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { useTranslations } from "next-intl";
-import { Check, Copy, Download } from "lucide-react";
+import { Check, Copy, Download, Eye, EyeOff } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,35 @@ export function useAuthErrorMessage() {
     if (err instanceof AuthApiError && err.code && t.has(err.code)) return t(err.code);
     return err instanceof Error ? err.message : t("generic");
   };
+}
+
+/** Matches MIN_PASSWORD_LENGTH in src/server/auth/index.ts. */
+export const MIN_PASSWORD = 10;
+
+/** A password box that can show what's in it: the keyboard may be on the wrong language. */
+export function PasswordInput({ className, ...props }: Omit<ComponentProps<typeof Input>, "type">) {
+  const t = useTranslations("auth.password");
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        {...props}
+        type={shown ? "text" : "password"}
+        autoCapitalize="none"
+        spellCheck={false}
+        className={cn("pe-10", className)}
+      />
+      <button
+        type="button"
+        aria-label={shown ? t("hide") : t("show")}
+        aria-pressed={shown}
+        className="absolute inset-y-0 end-0 flex w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        onClick={() => setShown((s) => !s)}
+      >
+        {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
 }
 
 /**
@@ -76,11 +105,13 @@ export function AccountPassword({
   value,
   onChange,
   autoFocus,
+  label,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   autoFocus?: boolean;
+  label?: string;
 }) {
   const t = useTranslations("auth.settings");
   const { data: status } = useQuery({ queryKey: ["auth-status"], queryFn: getAuthStatus });
@@ -97,11 +128,10 @@ export function AccountPassword({
         className="sr-only"
       />
       <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {t("accountPassword")}
+        {label ?? t("accountPassword")}
       </Label>
-      <Input
+      <PasswordInput
         id={id}
-        type="password"
         autoComplete="current-password"
         value={value}
         autoFocus={autoFocus}

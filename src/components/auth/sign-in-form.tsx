@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { finishLogin, finishLoginWithKey, startLogin, type SecondStep } from "@/lib/auth-api";
 import { keysBlockedBy, touchKey, type KeyRequest } from "@/lib/webauthn";
-import { CodeInput, codeReady, useAuthErrorMessage } from "./auth-fields";
+import { CodeInput, codeReady, PasswordInput, useAuthErrorMessage } from "./auth-fields";
 import { ErrorLine } from "./enroll-flow";
 
 type Method = "key" | "app" | "recovery";
@@ -82,9 +82,8 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (info: { recoveryCodesL
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="signin-password" className="text-xs text-muted-foreground">{t("password")}</Label>
-          <Input
+          <PasswordInput
             id="signin-password"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

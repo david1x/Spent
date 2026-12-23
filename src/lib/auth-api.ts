@@ -166,5 +166,8 @@ export const startInviteEnrollment = (token: string, username: string, password:
 export const finishInviteEnrollment = (enrollmentId: string, code: string) =>
   call<{ recoveryCodes: string[] }>("/api/invites/confirm", { method: "POST", json: { enrollmentId, code } });
 
+export const changePassword = (current: string, next: string) =>
+  call<{ success: boolean }>("/api/auth/password", { method: "POST", json: { current, next } });
+
 export const renameAccount = (username: string, password: string) =>
   call<{ username: string }>("/api/auth/account", { method: "POST", json: { username, password } });

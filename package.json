@@ -12,6 +12,7 @@
     "docs:screenshots": "node scripts/capture-docs-screenshots.mjs",
     "setup": "node scripts/setup.mjs",
     "auth:reset": "node scripts/reset-sign-in.mjs",
+    "auth:password": "node scripts/set-password.mjs",
     "uninstall": "node scripts/uninstall.mjs",
     "service:install": "node scripts/service/install.mjs install",
     "service:uninstall": "node scripts/service/install.mjs uninstall",

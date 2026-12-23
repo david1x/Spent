@@ -352,7 +352,8 @@ Spent has no sign-in by default, because on your own computer there is nothing t
 
 - Serve it over HTTPS through a reverse proxy (Caddy, Traefik, nginx). The session cookie is marked secure when requests arrive over HTTPS.
 - Set `SPENT_AUTH_REQUIRED=1` (there's a commented line in `docker-compose.yml`) so even a fresh install asks you to create the sign-in before anything else, including setup and restore.
-- Locked out (forgot the password, or lost your phone or key and the recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
+- Change the password under **Settings → Security → Password**. Forgot it? On the server, `npm run auth:password`, or `docker exec -it spent node scripts/set-password.mjs`, asks for a new one and keeps everything else.
+- Locked out (lost your phone or key and the recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
 
 ### On your phone
 

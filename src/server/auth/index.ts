@@ -717,14 +717,18 @@ function validateName(username: string): string {
   return name;
 }
 
-export function validateNewAccount(username: string, password: string): void {
-  validateName(username);
+function validatePassword(password: string): void {
   if (password.length < MIN_PASSWORD_LENGTH || password.length > 256) {
     throw new AuthError(
       "weak_password",
       `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
     );
   }
+}
+
+export function validateNewAccount(username: string, password: string): void {
+  validateName(username);
+  validatePassword(password);
 }
 
 function startEnrollment(
@@ -876,6 +880,29 @@ export function renameAccount(access: Access, username: string, password: string
     setAccountName(account, name);
   })();
   return name;
+}
+
+/**
+ * The signed-in account picks a new password, confirmed with the current one.
+ * Its other browsers are signed out: they may be the reason for the change.
+ */
+export function changePassword(
+  access: Access,
+  current: string,
+  next: string,
+  currentToken: string | undefined,
+  client: ClientInfo
+): void {
+  if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
+  const account = accountOf(access);
+  validatePassword(next);
+  confirmPassword(account, current, client);
+  const hash = hashPassword(next);
+  getDb().transaction(() => {
+    if (account.kind === "owner") setGlobalSetting(KEYS.passwordHash, hash);
+    else getDb().prepare("UPDATE viewers SET password_hash = ? WHERE id = ?").run(hash, account.id);
+    endOtherSessions(currentToken);
+  })();
 }
 
 /** The owner renaming someone they shared with. Null when there's no such person. */

@@ -2002,6 +2002,21 @@
       "addedOn": "Added {date}",
       "blocked_address": "Browsers allow security keys only over HTTPS with a domain name, or at http://localhost. Open Spent that way to add one.",
       "blocked_browser": "This browser doesn't support security keys."
+    },
+    "password": {
+      "title": "Password",
+      "hint": "The password you sign in to Spent with.",
+      "change": "Change password",
+      "changeHint": "Your other browsers are signed out. This one stays signed in.",
+      "current": "Current password",
+      "next": "New password",
+      "again": "New password again",
+      "save": "Save password",
+      "changed": "Your password is changed.",
+      "show": "Show the password",
+      "hide": "Hide the password",
+      "forgot": "Forgot the current password? On the server, this command sets a new one and keeps everything else:",
+      "forgotViewer": "Forgot the current password? Ask whoever shared Spent with you for a new invite."
     }
   },
   "sharing": {

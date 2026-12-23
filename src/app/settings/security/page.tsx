@@ -14,6 +14,7 @@ import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { CodesStep, EnrollFlow, ErrorLine, ScanStep } from "@/components/auth/enroll-flow";
 import { AccountPassword, RecoveryCodes, useAuthErrorMessage } from "@/components/auth/auth-fields";
 import { ConfirmForm } from "@/components/auth/confirm-form";
+import { PasswordCard } from "@/components/settings/password-card";
 import { SecurityKeysCard } from "@/components/settings/security-keys-card";
 import {
   disableSignIn,
@@ -80,6 +81,7 @@ export default function SecuritySettingsPage() {
         <>
           <ViewerAccountCard username={status.username ?? ""} ownerName={status.ownerName ?? null} />
           <RenameCard username={status.username ?? ""} />
+          <PasswordCard viewer />
           <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
           <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
           {status.twoFactor || status.securityKeys ? (
@@ -111,6 +113,7 @@ export default function SecuritySettingsPage() {
         <>
           <SignedInCard username={status.username ?? ""} enabledAt={status.enabledAt ?? null} />
           <RenameCard username={status.username ?? ""} />
+          <PasswordCard viewer={false} />
           <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
           <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
           {status.twoFactor || status.securityKeys ? (

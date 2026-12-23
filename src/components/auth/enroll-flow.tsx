@@ -8,10 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { finishEnrollment, startEnrollment, type EnrollStart } from "@/lib/auth-api";
-import { CodeInput, RecoveryCodes, useAuthErrorMessage } from "./auth-fields";
-
-/** Matches MIN_PASSWORD_LENGTH in src/server/auth/index.ts. */
-const MIN_PASSWORD = 10;
+import { CodeInput, MIN_PASSWORD, PasswordInput, RecoveryCodes, useAuthErrorMessage } from "./auth-fields";
 
 type Stage =
   | { kind: "account" }
@@ -88,9 +85,8 @@ export function EnrollFlow({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="enroll-password" className="text-xs text-muted-foreground">{t("password")}</Label>
-          <Input
+          <PasswordInput
             id="enroll-password"
-            type="password"
             autoComplete="new-password"
             value={password}
             aria-invalid={tooShort}
@@ -100,9 +96,8 @@ export function EnrollFlow({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="enroll-confirm" className="text-xs text-muted-foreground">{t("confirm")}</Label>
-          <Input
+          <PasswordInput
             id="enroll-confirm"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             aria-invalid={mismatch}

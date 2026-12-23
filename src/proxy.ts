@@ -77,7 +77,7 @@ const VIEWER_WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/auth\/keys(\/confirm|\/challenge)?$/],
   ["PATCH", /^\/api\/auth\/keys$/],
   ["DELETE", /^\/api\/auth\/keys$/],
-  ["POST", /^\/api\/auth\/account$/],
+  ["POST", /^\/api\/auth\/(account|password)$/],
   ["POST", /^\/api\/category-requests$/],
   ["DELETE", /^\/api\/category-requests$/],
 ];

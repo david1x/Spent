@@ -33,8 +33,9 @@ COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 # Migrations are read from disk when the database opens.
 COPY --from=build --chown=node:node /app/src/server/db/migrations ./src/server/db/migrations
+# Forgot the password: docker exec -it spent node scripts/set-password.mjs
 # Locked out of sign-in: docker exec spent node scripts/reset-sign-in.mjs
-COPY --from=build --chown=node:node /app/scripts/reset-sign-in.mjs ./scripts/reset-sign-in.mjs
+COPY --from=build --chown=node:node /app/scripts/set-password.mjs /app/scripts/reset-sign-in.mjs ./scripts/
 # A new named volume copies this folder's owner, so the app can write to it.
 RUN mkdir -p /data && chown node:node /data
 USER node
