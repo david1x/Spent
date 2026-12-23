@@ -1,6 +1,6 @@
 /** Client calls for the optional sign-in (see src/server/auth). */
 
-import { touchKey, type KeyAnswer, type KeyRequest, type NewKeyAnswer, type NewKeyRequest } from "./webauthn";
+import type { KeyAnswer, KeyRequest, NewKeyAnswer, NewKeyRequest } from "./webauthn";
 
 export interface AuthStatus {
   enabled: boolean;
@@ -94,20 +94,8 @@ export const endAuthSession = (id: number) =>
 export const endOtherAuthSessions = () =>
   call<{ ended: number }>("/api/auth/sessions", { method: "DELETE", json: { others: true } });
 
-/** The second step again, to confirm a change: a code, or a touch on a security key. */
-export type Proof = { code: string } | { key: { ticket: string; answer: KeyAnswer } };
-
-/** Asks for a touch on a key. Null when none of the account's keys works on this address. */
-export async function proveWithKey(): Promise<Proof | null> {
-  const { proof } = await call<{ proof: { ticket: string; key: KeyRequest } | null }>("/api/auth/keys/challenge", {
-    method: "POST",
-    json: {},
-  });
-  return proof ? { key: { ticket: proof.ticket, answer: await touchKey(proof.key) } } : null;
-}
-
-export const newRecoveryCodes = (proof: Proof) =>
-  call<{ recoveryCodes: string[] }>("/api/auth/recovery-codes", { method: "POST", json: proof });
+export const newRecoveryCodes = (password: string) =>
+  call<{ recoveryCodes: string[] }>("/api/auth/recovery-codes", { method: "POST", json: { password } });
 
 export interface SecurityKey {
   id: number;
@@ -134,8 +122,8 @@ export const finishKeySetup = (setupId: string, name: string, answer: NewKeyAnsw
 export const renameSecurityKey = (id: number, name: string) =>
   call<{ success: boolean }>("/api/auth/keys", { method: "PATCH", json: { id, name } });
 
-export const removeSecurityKey = (id: number, password: string, proof: Proof) =>
-  call<{ success: boolean }>("/api/auth/keys", { method: "DELETE", json: { id, password, ...proof } });
+export const removeSecurityKey = (id: number, password: string) =>
+  call<{ success: boolean }>("/api/auth/keys", { method: "DELETE", json: { id, password } });
 
 export const startTwoFactor = (password: string) =>
   call<{ setupId: string; secret: string; qr: string }>("/api/auth/two-factor", { method: "POST", json: { password } });
@@ -143,11 +131,11 @@ export const startTwoFactor = (password: string) =>
 export const confirmTwoFactor = (setupId: string, code: string) =>
   call<{ recoveryCodes: string[] }>("/api/auth/two-factor/confirm", { method: "POST", json: { setupId, code } });
 
-export const removeTwoFactor = (password: string, proof: Proof) =>
-  call<{ success: boolean }>("/api/auth/two-factor", { method: "DELETE", json: { password, ...proof } });
+export const removeTwoFactor = (password: string) =>
+  call<{ success: boolean }>("/api/auth/two-factor", { method: "DELETE", json: { password } });
 
-export const disableSignIn = (password: string, proof: Proof | null) =>
-  call<{ success: boolean }>("/api/auth/disable", { method: "POST", json: { password, ...proof } });
+export const disableSignIn = (password: string) =>
+  call<{ success: boolean }>("/api/auth/disable", { method: "POST", json: { password } });
 
 export interface InviteInfo {
   ownerName: string | null;

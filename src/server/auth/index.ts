@@ -15,7 +15,7 @@ import {
   renameKey,
   type StoredKey,
 } from "./security-keys";
-import { generateTotpSecret, matchTotp, otpauthUri } from "./totp";
+import { generateTotpSecret, matchTotp, otpauthUri, whyRefused } from "./totp";
 import { ALGORITHMS, rpIdFor, verifyKeyUse, verifyNewKey, WebAuthnError, type Expected } from "./webauthn";
 
 /**
@@ -59,6 +59,8 @@ export type AuthErrorCode =
   | "invalid_credentials"
   | "wrong_password"
   | "invalid_code"
+  | "code_used"
+  | "clock_off"
   | "rate_limited"
   | "expired"
   | "already_enabled"
@@ -119,12 +121,6 @@ interface PendingKey {
   account: Account;
   expected: Expected;
 }
-/** A signed-in account about to confirm a change with a security key. */
-interface PendingProof {
-  expires: number;
-  account: Account;
-  expected: Expected;
-}
 interface Counter {
   count: number;
   resetAt: number;
@@ -134,7 +130,6 @@ interface AuthMemory {
   enrollments: Map<string, PendingEnrollment>;
   setups: Map<string, PendingSetup>;
   keys: Map<string, PendingKey>;
-  proofs: Map<string, PendingProof>;
   failures: Map<string, Counter>;
 }
 
@@ -148,13 +143,11 @@ function memory(): AuthMemory {
     enrollments: new Map(),
     setups: new Map(),
     keys: new Map(),
-    proofs: new Map(),
     failures: new Map(),
   };
   // A dev reload can keep memory from before these existed.
   globalThis._spentAuth.setups ??= new Map();
   globalThis._spentAuth.keys ??= new Map();
-  globalThis._spentAuth.proofs ??= new Map();
   return globalThis._spentAuth;
 }
 
@@ -377,6 +370,22 @@ function checkSecondFactor(account: Account, code: string): "totp" | "recovery" 
   hashes.splice(index, 1);
   factors.setRecovery(hashes);
   return "recovery";
+}
+
+/** The most helpful thing to say about a code that didn't work. */
+function codeRefused(
+  secret: string | null,
+  code: string,
+  options: { notAfterStep?: number; future?: boolean }
+): AuthError {
+  const why = secret ? whyRefused(secret, code, options) : null;
+  if (why === "used") {
+    return new AuthError("code_used", "That code was already used. Wait for the next one.", 401);
+  }
+  if (why === "clock") {
+    return new AuthError("clock_off", "The server's clock and your phone's don't agree. Set both to automatic time.", 401);
+  }
+  return new AuthError("invalid_code", "That code didn't work. Try the newest one, or use a recovery code.", 401);
 }
 
 // ---------------------------------------------------------------------------
@@ -695,7 +704,8 @@ export function finishLogin(
   if (!factor) {
     recordFailure(client.ip);
     if (++pending.tries >= MAX_CODE_TRIES) memory().logins.delete(ticket);
-    throw new AuthError("invalid_code", "That code didn't work. Check the time on your phone, or use a recovery code.", 401);
+    const factors = factorsFor(pending.account);
+    throw codeRefused(factors.secret(), code, { notAfterStep: factors.lastStep() });
   }
   memory().logins.delete(ticket);
   clearFailures(client.ip);
@@ -781,7 +791,7 @@ function takeEnrollment(
   if (step == null) {
     recordFailure(client.ip);
     if (++pending.tries >= MAX_CODE_TRIES) memory().enrollments.delete(enrollmentId);
-    throw new AuthError("invalid_code", "That code didn't match. Check the time on your phone and try the newest code.");
+    throw codeRefused(pending.secret, code, { future: true });
   }
   memory().enrollments.delete(enrollmentId);
   return { pending, step };
@@ -1005,47 +1015,10 @@ export function parseIds(raw: string): number[] {
 }
 
 // ---------------------------------------------------------------------------
-// Managing it, from a signed-in session.
-
-/** How a signed-in account proves its second step again: a code, or a key's answer to beginProof(). */
-export interface Proof {
-  code: string;
-  key: { ticket: string; answer: KeyAnswer } | null;
-}
-
-/** The question for a security key that confirms a change. Null when no key works on this address. */
-export function beginProof(access: Access, origin: string | null): { ticket: string; key: KeyRequest } | null {
-  if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
-  sweep(memory().proofs);
-  const account = accountOf(access);
-  const { step, expected } = secondStepFor(account, origin);
-  if (!step.key || !expected) return null;
-  const ticket = crypto.randomBytes(24).toString("base64url");
-  memory().proofs.set(ticket, { expires: Date.now() + PENDING_MINUTES * 60_000, account, expected });
-  return { ticket, key: step.key };
-}
-
-function confirmSecondStep(account: Account, proof: Proof, client: ClientInfo): void {
-  assertNotLimited(client.ip);
-  if (proof.key) {
-    sweep(memory().proofs);
-    const pending = memory().proofs.get(proof.key.ticket);
-    // One question, one answer.
-    memory().proofs.delete(proof.key.ticket);
-    if (!pending || !sameAccount(pending.account, account)) {
-      throw new AuthError("expired", "That took too long. Start again.", 400);
-    }
-    if (!checkKey(account, proof.key.answer, pending.expected)) {
-      recordFailure(client.ip);
-      throw KEY_REFUSED();
-    }
-    return;
-  }
-  if (!checkSecondFactor(account, proof.code)) {
-    recordFailure(client.ip);
-    throw new AuthError("invalid_code", "That code didn't work.", 401);
-  }
-}
+// Managing it, from a signed-in session. Every change asks for the password.
+// The second step isn't asked for again: this browser passed it to get here
+// (adding one signs the others out), and someone whose app or key stopped
+// working has to be able to take it off.
 
 function confirmPassword(account: Account, password: string, client: ClientInfo): void {
   assertNotLimited(client.ip);
@@ -1082,7 +1055,13 @@ const sameAccount = (a: Account, b: Account) =>
   a.kind === "owner" ? b.kind === "owner" : b.kind === "viewer" && a.id === b.id;
 
 /** Step two: a code from the app. Saves it and returns new recovery codes. */
-export function finishTwoFactorSetup(access: Access, setupId: string, code: string, client: ClientInfo): string[] {
+export function finishTwoFactorSetup(
+  access: Access,
+  setupId: string,
+  code: string,
+  currentToken: string | undefined,
+  client: ClientInfo
+): string[] {
   sweep(memory().setups);
   assertNotLimited(client.ip);
   const account = accountOf(access);
@@ -1094,35 +1073,36 @@ export function finishTwoFactorSetup(access: Access, setupId: string, code: stri
   if (step == null) {
     recordFailure(client.ip);
     if (++pending.tries >= MAX_CODE_TRIES) memory().setups.delete(setupId);
-    throw new AuthError("invalid_code", "That code didn't match. Check the time on your phone and try the newest code.");
+    throw codeRefused(pending.secret, code, { future: true });
   }
   memory().setups.delete(setupId);
   clearFailures(client.ip);
   const codes = newRecoveryCodes();
   getDb().transaction(() => {
     const factors = factorsFor(account);
+    // Those got in with the password alone.
+    if (!hasSecondStep(account)) endOtherSessions(currentToken);
     factors.setSecret(pending.secret, step);
     factors.setRecovery(hashRecoveryCodes(codes));
   })();
   return codes;
 }
 
-/** Without the authenticator app, confirmed with the password and the second step. */
-export function removeTwoFactor(access: Access, password: string, proof: Proof, client: ClientInfo): void {
+/** Without the authenticator app, confirmed with the password. */
+export function removeTwoFactor(access: Access, password: string, client: ClientInfo): void {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   const account = accountOf(access);
   if (!hasTwoFactor(account)) throw NO_TWO_FACTOR();
   confirmPassword(account, password, client);
-  confirmSecondStep(account, proof, client);
   factorsFor(account).setSecret(null, -1);
   dropUnusedRecovery(account);
 }
 
-export function regenerateRecoveryCodes(access: Access, proof: Proof, client: ClientInfo): string[] {
+export function regenerateRecoveryCodes(access: Access, password: string, client: ClientInfo): string[] {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   const account = accountOf(access);
   if (!hasSecondStep(account)) throw NO_TWO_FACTOR();
-  confirmSecondStep(account, proof, client);
+  confirmPassword(account, password, client);
   const codes = newRecoveryCodes();
   factorsFor(account).setRecovery(hashRecoveryCodes(codes));
   return codes;
@@ -1217,6 +1197,7 @@ export function finishKeySetup(
   setupId: string,
   answer: { clientDataJSON: string; attestationObject: string; transports: string[] },
   name: string,
+  currentToken: string | undefined,
   client: ClientInfo
 ): string[] | null {
   sweep(memory().keys);
@@ -1238,6 +1219,7 @@ export function finishKeySetup(
   const factors = factorsFor(account);
   const codes = factors.recovery().length === 0 ? newRecoveryCodes() : null;
   getDb().transaction(() => {
+    if (!hasSecondStep(account)) endOtherSessions(currentToken);
     insertKey(viewerIdOf(account), {
       ...key,
       name: cleanKeyName(name),
@@ -1253,27 +1235,19 @@ export function renameSecurityKey(access: Access, id: number, name: string): boo
   return renameKey(viewerIdOf(accountOf(access)), id, cleanKeyName(name));
 }
 
-/** Confirmed with the password and the second step; for a lost key that's a recovery code. */
-export function removeSecurityKey(
-  access: Access,
-  id: number,
-  password: string,
-  proof: Proof,
-  client: ClientInfo
-): boolean {
+/** Confirmed with the password. */
+export function removeSecurityKey(access: Access, id: number, password: string, client: ClientInfo): boolean {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   const account = accountOf(access);
   confirmPassword(account, password, client);
-  confirmSecondStep(account, proof, client);
   const removed = deleteKey(viewerIdOf(account), id);
   dropUnusedRecovery(account);
   return removed;
 }
 
-export function disableAuth(password: string, proof: Proof, client: ClientInfo): void {
+export function disableAuth(password: string, client: ClientInfo): void {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   confirmPassword(OWNER, password, client);
-  if (hasSecondStep(OWNER)) confirmSecondStep(OWNER, proof, client);
   const db = getDb();
   // With sign-in off nobody can be told apart, so sharing ends too.
   db.transaction(() => {

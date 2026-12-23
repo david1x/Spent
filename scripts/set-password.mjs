@@ -6,8 +6,10 @@
 //   npm run auth:password
 //   docker exec -it spent node scripts/set-password.mjs
 //
-// The sign-in name, authenticator app, security keys, recovery codes and the
-// people you share with stay as they are. The owner's browsers are signed out.
+// It then asks whether to take the second step off too (authenticator app,
+// security keys, recovery codes), for when that is what stopped working. The
+// sign-in name and the people you share with stay as they are. The owner's
+// browsers are signed out.
 // The password is asked for, never taken as an argument, so it stays out of
 // the shell's history.
 
@@ -26,8 +28,8 @@ function hashPassword(password) {
   return ["scrypt", SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString("base64"), hash.toString("base64")].join("$");
 }
 
-/** Reads one line without showing it. */
-function askHidden(question) {
+/** Reads one line, without showing it unless `echo`. */
+function ask(question, echo = false) {
   return new Promise((resolve) => {
     const input = process.stdin;
     let text = "";
@@ -52,8 +54,13 @@ function askHidden(question) {
           console.log("\nCancelled. Nothing changed.");
           process.exit(130);
         }
-        if (char === "\u007f" || char === "\b") text = [...text].slice(0, -1).join("");
-        else if (char >= " ") text += char;
+        if (char === "\u007f" || char === "\b") {
+          if (echo && text) process.stdout.write("\b \b");
+          text = [...text].slice(0, -1).join("");
+        } else if (char >= " ") {
+          text += char;
+          if (echo) process.stdout.write(char);
+        }
       }
     };
     input.on("data", onData);
@@ -84,21 +91,33 @@ if (setting("auth_enabled") !== "1") {
 }
 
 console.log(`Setting a new password for "${setting("auth_username")}". What you type isn't shown.`);
-const password = await askHidden("New password: ");
+const password = await ask("New password: ");
 if (password.length < MIN_LENGTH || password.length > 256) {
   console.error(`Use at least ${MIN_LENGTH} characters. Nothing changed.`);
   process.exit(1);
 }
-if ((await askHidden("Same password again: ")) !== password) {
+if ((await ask("Same password again: ")) !== password) {
   console.error("The two don't match. Nothing changed.");
   process.exit(1);
 }
 
+const hasKeys =
+  db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'security_keys'").get() != null &&
+  db.prepare("SELECT 1 FROM security_keys WHERE viewer_id IS NULL").get() != null;
+const dropSecondStep =
+  (setting("auth_totp_secret") != null || hasKeys) &&
+  /^y(es)?$/i.test((await ask("Also remove the authenticator app and security keys? (y/N) ", true)).trim());
+
 const ended = db.transaction(() => {
   db.prepare("UPDATE settings SET value = ? WHERE key = 'auth_password_hash'").run(hashPassword(password));
+  if (dropSecondStep) {
+    db.prepare("DELETE FROM settings WHERE key IN ('auth_totp_secret', 'auth_totp_last_step', 'auth_recovery_codes')").run();
+    if (hasKeys) db.prepare("DELETE FROM security_keys WHERE viewer_id IS NULL").run();
+  }
   return db.prepare("DELETE FROM auth_sessions WHERE viewer_id IS NULL").run().changes;
 })();
 db.close();
 console.log(`The password is changed (${ended} browser(s) signed out). Sign in with the new one.`);
+if (dropSecondStep) console.log("The second step is off. Add it again in Settings, Security.");
 // A paused input can still hold the process open.
 process.exit(0);

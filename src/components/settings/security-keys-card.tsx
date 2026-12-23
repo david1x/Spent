@@ -168,13 +168,11 @@ export function SecurityKeysCard({ app, count }: { app: boolean; count: number }
             ) : stage.kind === "remove" ? (
               <ConfirmForm
                 id="remove-key"
-                app={app}
-                keys={count}
                 destructive
                 submitLabel={t("remove")}
                 onCancel={close}
-                onConfirm={async (password, proof) => {
-                  await removeSecurityKey(stage.target.id, password, proof ?? { code: "" });
+                onConfirm={async (password) => {
+                  await removeSecurityKey(stage.target.id, password);
                   toast.success(t("removed"));
                   refresh();
                   close();

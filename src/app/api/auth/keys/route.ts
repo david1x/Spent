@@ -6,7 +6,6 @@ import {
   NO_STORE,
   pageOrigin,
   readJson,
-  readProof,
   requestAccess,
   signedOut,
   str,
@@ -44,13 +43,13 @@ export async function PATCH(request: NextRequest) {
   return NextResponse.json({ success: found }, { status: found ? 200 : 404, headers: NO_STORE });
 }
 
-/** Removes a key, confirmed with the password and the second step. */
+/** Removes a key, confirmed with the password. */
 export async function DELETE(request: NextRequest) {
   const access = requestAccess(request);
   if (!access) return signedOut();
   try {
     const body = await readJson(request);
-    const found = removeSecurityKey(access, Number(body.id), str(body.password), readProof(body), clientInfo(request));
+    const found = removeSecurityKey(access, Number(body.id), str(body.password), clientInfo(request));
     return NextResponse.json({ success: found }, { status: found ? 200 : 404, headers: NO_STORE });
   } catch (err) {
     return authErrorResponse(err, "key remove");

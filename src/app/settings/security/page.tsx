@@ -85,11 +85,7 @@ export default function SecuritySettingsPage() {
           <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
           <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
           {status.twoFactor || status.securityKeys ? (
-            <RecoveryCard
-              left={status.recoveryCodesLeft ?? 0}
-              app={status.twoFactor ?? false}
-              keys={status.securityKeys ?? 0}
-            />
+            <RecoveryCard left={status.recoveryCodesLeft ?? 0} />
           ) : null}
           <SessionsCard />
         </>
@@ -117,14 +113,10 @@ export default function SecuritySettingsPage() {
           <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
           <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
           {status.twoFactor || status.securityKeys ? (
-            <RecoveryCard
-              left={status.recoveryCodesLeft ?? 0}
-              app={status.twoFactor ?? false}
-              keys={status.securityKeys ?? 0}
-            />
+            <RecoveryCard left={status.recoveryCodesLeft ?? 0} />
           ) : null}
           <SessionsCard />
-          <TurnOffCard app={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
+          <TurnOffCard />
         </>
       )}
       {status?.role === "viewer" ? null : (
@@ -482,13 +474,11 @@ function TwoFactorCard({ on, keys }: { on: boolean; keys: number }) {
             ) : stage.kind === "remove" ? (
               <ConfirmForm
                 id="two-factor-remove"
-                app
-                keys={keys}
                 destructive
                 submitLabel={t("twoFactorRemove")}
                 onCancel={close}
-                onConfirm={async (value, proof) => {
-                  await removeTwoFactor(value, proof ?? { code: "" });
+                onConfirm={async (value) => {
+                  await removeTwoFactor(value);
                   toast.success(keys > 0 ? t("twoFactorRemovedKeys") : t("twoFactorRemoved"));
                   close();
                   void refresh();
@@ -502,7 +492,7 @@ function TwoFactorCard({ on, keys }: { on: boolean; keys: number }) {
   );
 }
 
-function RecoveryCard({ left, app, keys }: { left: number; app: boolean; keys: number }) {
+function RecoveryCard({ left }: { left: number }) {
   const t = useTranslations("auth.settings");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -540,13 +530,10 @@ function RecoveryCard({ left, app, keys }: { left: number; app: boolean; keys: n
             <div className="pt-2">
               <ConfirmForm
                 id="recovery-confirm"
-                password={false}
-                app={app}
-                keys={keys}
                 submitLabel={t("recoveryMake")}
                 onCancel={close}
-                onConfirm={async (_password, proof) => {
-                  const res = await newRecoveryCodes(proof ?? { code: "" });
+                onConfirm={async (password) => {
+                  const res = await newRecoveryCodes(password);
                   setCodes(res.recoveryCodes);
                   void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
                 }}
@@ -631,7 +618,7 @@ function SessionsCard() {
   );
 }
 
-function TurnOffCard({ app, keys }: { app: boolean; keys: number }) {
+function TurnOffCard() {
   const t = useTranslations("auth.settings");
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -646,18 +633,16 @@ function TurnOffCard({ app, keys }: { app: boolean; keys: number }) {
         <DialogContent className="max-w-md">
           <DialogTitle className="font-serif text-xl font-normal">{t("turnOff")}</DialogTitle>
           <DialogDescription className="text-xs">
-            {app || keys > 0 ? t("turnOffConfirmHint") : t("turnOffConfirmHintPassword")}
+            {t("turnOffConfirmHintPassword")}
           </DialogDescription>
           <div className="pt-2">
             <ConfirmForm
               id="turnoff"
-              app={app}
-              keys={keys}
               destructive
               submitLabel={t("turnOff")}
               onCancel={close}
-              onConfirm={async (password, proof) => {
-                await disableSignIn(password, proof);
+              onConfirm={async (password) => {
+                await disableSignIn(password);
                 toast.success(t("turnedOff"));
                 window.setTimeout(() => window.location.assign("/settings/security"), 600);
               }}

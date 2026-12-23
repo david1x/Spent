@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import QRCode from "qrcode";
 import { beginTwoFactorSetup, removeTwoFactor } from "@/server/auth";
-import { authErrorResponse, clientInfo, NO_STORE, readJson, readProof, requestAccess, str } from "@/server/auth/http";
+import { authErrorResponse, clientInfo, NO_STORE, readJson, requestAccess, str } from "@/server/auth/http";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +25,13 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** Removes the app, confirmed with the password and the second step. */
+/** Removes the app, confirmed with the password. */
 export async function DELETE(request: NextRequest) {
   const access = requestAccess(request);
   if (!access) return signedOut();
   try {
     const body = await readJson(request);
-    removeTwoFactor(access, str(body.password), readProof(body), clientInfo(request));
+    removeTwoFactor(access, str(body.password), clientInfo(request));
     return NextResponse.json({ success: true }, { headers: NO_STORE });
   } catch (err) {
     return authErrorResponse(err, "two-factor remove");

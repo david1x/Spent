@@ -74,7 +74,7 @@ const VIEWER_WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/auth\/recovery-codes$/],
   ["POST", /^\/api\/auth\/two-factor(\/confirm)?$/],
   ["DELETE", /^\/api\/auth\/two-factor$/],
-  ["POST", /^\/api\/auth\/keys(\/confirm|\/challenge)?$/],
+  ["POST", /^\/api\/auth\/keys(\/confirm)?$/],
   ["PATCH", /^\/api\/auth\/keys$/],
   ["DELETE", /^\/api\/auth\/keys$/],
   ["POST", /^\/api\/auth\/(account|password)$/],

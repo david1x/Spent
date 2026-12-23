@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { finishKeySetup } from "@/server/auth";
-import { authErrorResponse, clientInfo, NO_STORE, readJson, requestAccess, signedOut, str } from "@/server/auth/http";
+import {
+  authErrorResponse,
+  clientInfo,
+  NO_STORE,
+  readJson,
+  requestAccess,
+  sessionToken,
+  signedOut,
+  str,
+} from "@/server/auth/http";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +29,7 @@ export async function POST(request: NextRequest) {
         transports: Array.isArray(answer.transports) ? answer.transports.map(str) : [],
       },
       str(body.name),
+      sessionToken(request),
       clientInfo(request)
     );
     return NextResponse.json({ recoveryCodes }, { headers: NO_STORE });

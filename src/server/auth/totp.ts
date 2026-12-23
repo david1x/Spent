@@ -80,6 +80,40 @@ export function matchTotp(secretBase32: string, code: string, notAfterStep = -1)
   return null;
 }
 
+/** How far off a clock may be for whyRefused() to notice: 30 minutes. */
+const CLOCK_SEARCH_STEPS = 60;
+/** A code up to this old was more likely typed slowly than made by a wrong clock: 2 minutes. */
+const SLOW_TYPING_STEPS = 4;
+
+/**
+ * Why matchTotp() refused a code: it was already used, or it belongs to
+ * another time, so the server's clock and the phone's don't agree. Only for
+ * the message; the code is refused all the same.
+ *
+ * `future` also looks at codes that aren't valid yet. Never at sign-in: that
+ * would tell someone guessing that their code is about to work.
+ */
+export function whyRefused(
+  secretBase32: string,
+  code: string,
+  { notAfterStep = -1, future = false }: { notAfterStep?: number; future?: boolean }
+): "used" | "clock" | null {
+  const digits = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(digits)) return null;
+  const secret = base32Decode(secretBase32);
+  const now = currentStep();
+  for (let away = 0; away <= CLOCK_SEARCH_STEPS; away++) {
+    if (codeAt(secret, now - away) === digits) {
+      if (now - away <= notAfterStep) return "used";
+      return away > SLOW_TYPING_STEPS ? "clock" : null;
+    }
+    // A phone running a little ahead uses the next step's code.
+    const used = now + away <= notAfterStep;
+    if ((used || future) && codeAt(secret, now + away) === digits) return used ? "used" : "clock";
+  }
+  return null;
+}
+
 /** The link an authenticator app reads from the QR code. */
 export function otpauthUri(secretBase32: string, account: string): string {
   const issuer = "Spent";

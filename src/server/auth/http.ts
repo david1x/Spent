@@ -9,7 +9,6 @@ import {
   type Access,
   type ClientInfo,
   type KeyAnswer,
-  type Proof,
 } from "./index";
 
 /**
@@ -98,15 +97,6 @@ export function keyAnswer(value: unknown): KeyAnswer {
     clientDataJSON: str(v.clientDataJSON),
     authenticatorData: str(v.authenticatorData),
     signature: str(v.signature),
-  };
-}
-
-/** The second step sent along with a change: `code`, or `key: { ticket, answer }`. */
-export function readProof(body: Record<string, unknown>): Proof {
-  const key = body.key && typeof body.key === "object" ? (body.key as Record<string, unknown>) : null;
-  return {
-    code: str(body.code),
-    key: key ? { ticket: str(key.ticket), answer: keyAnswer(key.answer) } : null,
   };
 }
 
