@@ -12,8 +12,10 @@ import {
   type LucideIcon,
   PiggyBank,
   Plane,
+  RefreshCw,
   Repeat,
   Store,
+  Target,
   TrendingDown,
   TrendingUp,
   TriangleAlert,
@@ -51,6 +53,11 @@ const ICONS: Partial<Record<InsightType, LucideIcon>> = {
   kept_less: PiggyBank,
   spare_money: PiggyBank,
   lowest_month: Trophy,
+  asset_goal_reached: Trophy,
+  asset_goal_behind: Target,
+  asset_stale: RefreshCw,
+  saving_missing: PiggyBank,
+  saved_share: PiggyBank,
 };
 
 export function InsightIcon({ insight, large = false }: { insight: Insight; large?: boolean }) {

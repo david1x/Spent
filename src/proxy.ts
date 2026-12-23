@@ -40,12 +40,14 @@ const VIEWER_PAGES: RegExp[] = [
   /^\/$/,
   /^\/budget(\/|$)/,
   /^\/insights(\/|$)/,
+  /^\/savings(\/|$)/,
   /^\/transactions(\/|$)/,
   /^\/settings\/security$/,
 ];
 
 const VIEWER_READS: RegExp[] = [
   /^\/api\/activity$/,
+  /^\/api\/assets$/,
   /^\/api\/budgets$/,
   /^\/api\/cash$/,
   /^\/api\/cards\/moved-in$/,

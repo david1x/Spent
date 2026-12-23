@@ -1,6 +1,8 @@
 import "server-only";
 
 import { getDb } from "../db";
+import { savedBetween } from "../lib/asset-value";
+import { scopeSql } from "../lib/scope";
 import { getAppSettings, getPeriodStartDay, getSetting } from "../db/queries/settings";
 import { getAllBudgets, getAutoBudgetAverage } from "../db/queries/budgets";
 import { periodContaining, toISODay } from "@/lib/period";
@@ -20,6 +22,7 @@ import {
 } from "./cycles";
 import { feesSummary, findDuplicates, incomeInfo, largeCharges, mergeSuggestions, recentRefunds } from "./signals";
 import { patternInsights } from "./patterns";
+import { savingInsights } from "./saving";
 import { loadFeedback } from "./feedback";
 import { loadOverrides } from "./overrides";
 import { daysBetween } from "./math";
@@ -382,11 +385,13 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
     });
   }
 
-  for (const i of patternInsights({ rows, ctx, catalog, series, keys, forecast, income })) {
+  const saved = forecast ? savedBetween(workspaceId, forecast.periodStart, today, scopeSql("t")) : 0;
+  for (const i of patternInsights({ rows, ctx, catalog, series, keys, forecast, income, saved })) {
     // Money can't look free in a period that's heading over.
     if (i.type === "spare_money" && all.some((x) => x.type === "forecast_over")) continue;
     add(i);
   }
+  for (const i of savingInsights(workspaceId, now, period)) add(i);
 
   const visible = all.filter((i) => !feedback.hidden.has(i.id)).sort((a, b) => b.score - a.score);
   return {

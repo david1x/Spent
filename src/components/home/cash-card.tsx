@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { Pencil } from "lucide-react";
+import { ChevronRight, Pencil, PiggyBank } from "lucide-react";
 import type { Locale } from "@/i18n/routing";
 import { getCash } from "@/lib/api";
 import type { AccountWithoutBalance, CashAccount, CashEvent } from "@/lib/cash-types";
@@ -63,7 +64,7 @@ export function CashCard() {
 }
 
 function Balance({
-  accounts,
+  accounts: all,
   available,
   savings,
   withoutBalance,
@@ -84,6 +85,8 @@ function Balance({
   const nameOf = (a: { provider: string; label: string | null }) =>
     a.label?.trim() || translateProviderName(a.provider, a.provider, tBanks);
   const when = (a: CashAccount) => format.relativeTime(sqliteDate(a.updatedAt), new Date());
+  // Savings have a page of their own; here they're one line.
+  const accounts = all.filter((a) => !a.savings);
   const shown = showAll ? accounts : accounts.slice(0, SHOWN_ACCOUNTS);
   return (
     <div className="min-w-0">
@@ -98,9 +101,14 @@ function Balance({
         <p className="text-sm text-muted-foreground text-pretty">{t("noBalance")}</p>
       )}
       {savings > 0 ? (
-        <p className="mt-2 text-xs text-muted-foreground">
+        <Link
+          href="/savings"
+          className="-mx-1.5 mt-2 inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <PiggyBank className="size-3.5 shrink-0" aria-hidden />
           {t("savingsLine", { amount: formatWhole(savings, locale) })}
-        </p>
+          <ChevronRight className="size-3.5 shrink-0 rtl:rotate-180" aria-hidden />
+        </Link>
       ) : null}
       <ul className="mt-4 divide-y divide-border border-t border-border text-[13px]">
         {shown.map((a) => (
@@ -112,11 +120,6 @@ function Balance({
                   <bdi dir="ltr">{accountTailText(a.accountNumber)}</bdi>
                 </span>
               )}
-              {a.savings ? (
-                <span className="ms-1.5 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
-                  {t("savingsTag")}
-                </span>
-              ) : null}
               {/* Each account says how old its number is; one date for all hid which was stale. */}
               <span className={cn("block truncate text-[11.5px]", a.stale ? "text-status-heads-up-ink" : "text-muted-foreground")}>
                 {a.manual ? t("manualTag") : t(a.byUser ? "byUser" : "updatedWhen", { when: when(a) })}
@@ -135,7 +138,7 @@ function Balance({
                 <Pencil className="size-3.5" aria-hidden />
               </button>
             )}
-            <span className={cn("shrink-0 text-end tabular-nums", a.savings && "text-muted-foreground")}>
+            <span className="shrink-0 text-end tabular-nums">
               <bdi dir="ltr">
                 {a.balance < 0 ? "−" : ""}
                 {a.currency === "ILS" ? formatWhole(a.balance, locale) : formatCurrency(a.balance, a.currency, locale)}
@@ -283,7 +286,7 @@ function EventRow({ event, day }: { event: CashEvent; day: string }) {
       <span
         className={cn(
           "size-2 shrink-0 rounded-full",
-          event.kind === "income" ? "bg-status-on-track" : event.kind === "card_bill" ? "bg-foreground/70" : "bg-foreground/30"
+          event.kind === "income" ? "bg-status-on-track" : event.kind === "card_bill" ? "bg-foreground/70" : event.kind === "saving" ? "bg-money-savings" : "bg-foreground/30"
         )}
         aria-hidden
       />
@@ -294,6 +297,7 @@ function EventRow({ event, day }: { event: CashEvent; day: string }) {
             <bdi dir="ltr">{tail}</bdi>
           </span>
         ) : null}
+        {event.kind === "saving" ? <span className="ms-1.5 text-[11.5px] text-muted-foreground">{t("toSavings")}</span> : null}
         {event.card ? (
           <span className="ms-1.5 hidden text-[11.5px] text-muted-foreground sm:inline">
             {event.card.open ? t("cardSoFar", { count: event.card.count }) : t("cardCount", { count: event.card.count })}

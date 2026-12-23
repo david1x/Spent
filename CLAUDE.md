@@ -54,6 +54,8 @@ Key priorities (in order):
 - `src/server/scrapers/instrument.ts` - hooks the fallback lookup and the live preview into any of the library's browser scrapers
 - `src/server/sync/preview.ts` - live view of a sync's browser, memory only, owner only
 - `src/server/db/queries/manual.ts` - accounts kept by hand (provider `manual`), typed-in transactions, transfers, splits, merging with the bank's row
+- `src/server/insights/assets.ts` + `src/server/db/queries/assets.ts` - savings and investments: a manual account with a `purpose`. A deposit is a transfer pair, never spending; what an account is worth comes from `src/server/lib/asset-value.ts` (last value typed in, plus money moved since)
+- `src/server/lib/asset-links.ts` - links bank rows to savings by rule (`asset_rules`), and guesses which payments look like savings
 - `src/server/auth/` - optional sign-in: `index.ts` (accounts, sessions, second step), `webauthn.ts` (checks security keys, no library), `security-keys.ts` (their table)
 - `src/server/insights/patterns.ts` + `holidays.ts` - seasonal and forward-looking insights; one-time expenses never count as normal
 - `src/lib/toast.ts` - use this instead of importing `toast` from sonner (countdown bar, length from settings)

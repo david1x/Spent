@@ -59,7 +59,10 @@ export function ChartTooltip({ tip, width }: { tip: TipState | null; width?: num
 export function TipBody({ title, rows }: { title: ReactNode; rows: Array<[ReactNode, ReactNode]> }) {
   return (
     <div className="space-y-1">
-      <div className="font-semibold">{title}</div>
+      <div className="font-semibold">
+        {/* Charts are left to right; a Hebrew date still reads its own way. */}
+        <bdi>{title}</bdi>
+      </div>
       {rows.map(([label, value], i) => (
         <div key={i} className="flex items-baseline justify-between gap-4">
           <span className="text-muted-foreground">{label}</span>

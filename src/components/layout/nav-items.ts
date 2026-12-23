@@ -3,6 +3,7 @@ import {
   CircleUserRound,
   LayoutDashboard,
   Lightbulb,
+  PiggyBank,
   Settings as SettingsIcon,
   Wallet,
   type LucideIcon,
@@ -11,7 +12,7 @@ import {
 export interface NavItem {
   href: string;
   /** Key in the `nav` message namespace. */
-  labelKey: "home" | "budget" | "insights" | "transactions" | "settings" | "account";
+  labelKey: "home" | "budget" | "savings" | "insights" | "transactions" | "settings" | "account";
   Icon: LucideIcon;
   match: (pathname: string) => boolean;
   /** Shows the review queue count next to the item. */
@@ -43,6 +44,12 @@ export const NAV_ITEMS: NavItem[] = [
     labelKey: "budget",
     Icon: Wallet,
     match: (p) => p.startsWith("/budget"),
+  },
+  {
+    href: "/savings",
+    labelKey: "savings",
+    Icon: PiggyBank,
+    match: (p) => p.startsWith("/savings"),
   },
   {
     href: "/insights",

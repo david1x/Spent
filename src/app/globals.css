@@ -40,6 +40,9 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-money-accounts: var(--money-accounts);
+  --color-money-savings: var(--money-savings);
+  --color-money-invested: var(--money-invested);
   --color-status-on-track: var(--status-on-track);
   --color-status-heads-up: var(--status-heads-up);
   --color-status-heads-up-ink: var(--status-heads-up-ink);
@@ -79,6 +82,10 @@
   --chart-3: oklch(0.8 0.15 80);   /* yellow */
   --chart-4: oklch(0.7 0.15 350);  /* pink */
   --chart-5: oklch(0.68 0.13 245); /* blue */
+  /* The three parts of net worth, picked to stay apart for colorblind readers */
+  --money-accounts: oklch(0.62 0.115 172);
+  --money-savings: oklch(0.56 0.17 277);
+  --money-invested: oklch(0.7 0.15 58);
   /* Status colors */
   --status-on-track: oklch(0.64 0.13 165);
   --status-heads-up: oklch(0.75 0.17 65);
@@ -123,6 +130,9 @@
   --chart-3: oklch(0.83 0.14 85);
   --chart-4: oklch(0.75 0.13 350);
   --chart-5: oklch(0.74 0.12 245);
+  --money-accounts: oklch(0.7 0.115 172);
+  --money-savings: oklch(0.6 0.17 277);
+  --money-invested: oklch(0.71 0.14 60);
   --status-on-track: oklch(0.76 0.13 165);
   --status-heads-up: oklch(0.8 0.15 70);
   --status-heads-up-ink: oklch(0.83 0.13 68);

@@ -32,7 +32,7 @@ export function looksLikeWithdrawal(description: string): boolean {
   return WITHDRAWAL_PATTERNS.some((p) => p.test(description));
 }
 
-interface BankRow {
+export interface BankRow {
   id: number;
   credential_id: number | null;
   date: string;
@@ -41,29 +41,42 @@ interface BankRow {
   description: string;
 }
 
+export interface LinkTarget {
+  credentialId: number;
+  accountNumber: string;
+  provider: string;
+}
+
 /** Adds the wallet's half of a transfer whose other half is `bank`, and stops counting `bank` as spending. */
 export function linkToWallet(workspaceId: number, bank: BankRow, walletId: number): void {
+  linkToAccount(workspaceId, bank, { credentialId: walletId, accountNumber: MANUAL_ACCOUNT_NUMBER, provider: MANUAL_PROVIDER });
+}
+
+/** The same for any of the user's accounts. What left the bank arrives there, and the other way around. */
+export function linkToAccount(workspaceId: number, bank: BankRow, to: LinkTarget): void {
   const db = getDb();
-  const amount = Math.abs(bank.charged_amount);
+  const amount = -bank.charged_amount;
   db.prepare(
     `INSERT INTO transactions (
        workspace_id, account_number, date, processed_date, original_amount, original_currency,
        charged_amount, charged_currency, description, type, status, provider, credential_id,
-       sync_run_id, dedup_hash, kind, is_manual, transfer_of
-     ) VALUES (?, ?, ?, ?, ?, 'ILS', ?, 'ILS', ?, 'normal', 'completed', ?, ?, ?, ?, 'transfer', 1, ?)`
+       sync_run_id, dedup_hash, kind, is_manual, transfer_of, created_at
+     ) VALUES (?, ?, ?, ?, ?, 'ILS', ?, 'ILS', ?, 'normal', 'completed', ?, ?, ?, ?, 'transfer', 1, ?, datetime(?))`
   ).run(
     workspaceId,
-    MANUAL_ACCOUNT_NUMBER,
+    to.accountNumber,
     bank.date,
     bank.date,
     amount,
     amount,
     bank.description,
-    MANUAL_PROVIDER,
-    walletId,
+    to.provider,
+    to.credentialId,
     manualSyncRunId(workspaceId),
     `manual:${crypto.randomUUID()}`,
-    bank.id
+    bank.id,
+    // As old as the payment: a balance given later that day includes it.
+    bank.date
   );
   db.prepare(
     `UPDATE transactions SET kind = 'transfer', needs_review = 0, wallet_declined = 0, updated_at = datetime('now')

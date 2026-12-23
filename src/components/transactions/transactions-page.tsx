@@ -360,6 +360,7 @@ function withMovedInCards(integrations: Integration[], movedIn: RoutedInCard[]):
       matchedBillCount: 0,
       accounts: [],
       linkedCardCount: 0,
+      isAsset: false,
     };
     entry.accounts.push({
       accountNumber: m.card.accountNumber,

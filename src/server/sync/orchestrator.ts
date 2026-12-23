@@ -10,6 +10,7 @@ import {
 } from "@/server/db/queries/bank-credentials";
 import { getAppSettings } from "@/server/db/queries/settings";
 import { isBankAccountProvider, reconcileCardBills } from "@/server/lib/card-bills";
+import { reconcileAssets } from "@/server/lib/asset-links";
 import { reconcileWithdrawals } from "@/server/lib/withdrawals";
 import { saveAccountBalances } from "@/server/db/queries/balances";
 import { getLoginHome, listRoutedIn } from "@/server/lib/card-routes";
@@ -653,8 +654,16 @@ export async function syncWorkspace(
   };
 }
 
-/** Cash withdrawals to the wallet. After categorizing, which recognizes some of them. */
+/**
+ * Payments to savings and investments, and cash withdrawals to the wallet.
+ * After categorizing, which recognizes some of them.
+ */
 function linkWithdrawals(workspaceId: number): void {
+  try {
+    reconcileAssets(workspaceId);
+  } catch (err) {
+    console.error("[sync] linking savings failed:", err);
+  }
   try {
     reconcileWithdrawals(workspaceId);
   } catch (err) {

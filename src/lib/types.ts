@@ -137,6 +137,8 @@ export interface ManualAccount {
   /** Opening balance plus everything since. */
   balance: number;
   transactionCount: number;
+  /** Savings and investments are kept on their own page and aren't money to spend. */
+  purpose: "spending" | "savings" | "investment";
 }
 
 export type SyncStepCode =
@@ -460,8 +462,11 @@ export interface HomeThisMonth {
 export interface HomeCashFlow {
   income: number;
   expenses: number;
+  /** Moved to savings and investments, less what came back. */
+  saved: number;
+  /** Income less spending and savings. */
   net: number;
-  /** Outflows left out of `expenses`: card bills, own-account transfers, excluded rows. */
+  /** Other outflows left out of `expenses`: card bills, own-account transfers, excluded rows. */
   notCounted: number;
   notCountedCount: number;
 }
@@ -592,6 +597,8 @@ export interface Integration {
   accounts: { accountNumber: string; transactionCount: number }[];
   /** Banks only: cards linked to this bank as "Paid from". */
   linkedCardCount: number;
+  /** A savings or investment account kept by hand: money moves in and out, but isn't spent from it. */
+  isAsset: boolean;
 }
 
 /** One card under a card login (a Cal user can hold several cards). */

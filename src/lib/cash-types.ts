@@ -28,7 +28,7 @@ export interface CashAccount {
 /**
  * What the user really has left: money in every account, less card purchases
  * already made that the bank hasn't been charged for yet. It reads as
- * `carriedIn + income - spent + other = left`.
+ * `carriedIn + income - spent - saved + other = left`.
  */
 export interface CashLeft {
   /** Off: only this period's income less its spending. */
@@ -39,6 +39,8 @@ export interface CashLeft {
   /** This period's totals, the same ones the rest of the app shows. */
   income: number;
   spent: number;
+  /** Moved to savings and investments, less what came back. Not spending, but no longer free. */
+  saved: number;
   /** Money that moved without counting: transfers out, excluded rows, pending charges. */
   other: number;
   /** Card purchases waiting to be charged, as a positive number. */
@@ -53,7 +55,7 @@ export interface AccountWithoutBalance {
   label: string | null;
 }
 
-export type CashEventKind = "card_bill" | "bill" | "income";
+export type CashEventKind = "card_bill" | "bill" | "saving" | "income";
 
 export interface CashEvent {
   date: string;

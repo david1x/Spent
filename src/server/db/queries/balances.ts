@@ -38,10 +38,16 @@ export function saveAccountBalances(credentialId: number, accounts: ScrapedAccou
        balance = excluded.balance, currency = excluded.currency,
        savings = excluded.savings, updated_at = excluded.updated_at, by_user = 0`
   );
+  // Savings keep a value per day, for how they grow over time.
+  const remember = db.prepare(
+    `INSERT INTO asset_values (credential_id, account_number, day, value) VALUES (?, ?, date('now', 'localtime'), ?)
+     ON CONFLICT(credential_id, account_number, day) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+  );
   db.transaction(() => {
     for (const a of accounts) {
       if (a.balance === undefined) continue;
       upsert.run(credentialId, a.accountNumber, a.balance, normalizeCurrency(a.currency ?? "ILS"), a.savings ? 1 : 0);
+      if (a.savings) remember.run(credentialId, a.accountNumber, a.balance);
     }
   })();
 }
@@ -145,7 +151,7 @@ export function listAccountBalances(workspaceId: number): AccountBalanceRow[] {
       accountNumber: MANUAL_ACCOUNT_NUMBER,
       balance: a.balance,
       currency: "ILS",
-      savings: false,
+      savings: a.purpose !== "spending",
       updatedAt: now,
       manual: true,
       byUser: false,

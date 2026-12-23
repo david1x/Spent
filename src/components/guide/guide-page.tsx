@@ -30,8 +30,8 @@ const TASK_LINKS: Record<TaskKey, string> = {
 };
 
 const WEEKLY = ["sync", "review", "left"] as const;
-const MONTHLY = ["align", "compare", "ahead", "save"] as const;
-const QUESTIONS = ["bankDiffers", "oneTime", "spread", "split", "cash", "file", "names", "transfers", "phone", "backup"] as const;
+const MONTHLY = ["align", "compare", "ahead", "save", "values"] as const;
+const QUESTIONS = ["bankDiffers", "oneTime", "spread", "split", "cash", "savings", "pension", "file", "names", "transfers", "phone", "backup"] as const;
 
 /** How to get the most out of the app: what to set up (with what's already done), a routine, and answers. */
 export function GuidePage() {

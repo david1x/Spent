@@ -12,6 +12,8 @@ import {
 import { parseISODay, toISODay } from "@/lib/period";
 import { isCardProvider, isBankAccountProvider } from "../../lib/card-bills";
 import { manualSyncRunId } from "../../lib/manual-run";
+import { reconcileAssets } from "../../lib/asset-links";
+import { assetBook } from "../../lib/asset-value";
 import { linkToWallet, reconcileWithdrawals, unlinkFromWallet } from "../../lib/withdrawals";
 import { addMonths } from "../../insights/math";
 import { getBankCredentialMeta, saveBankCredentials, deleteBankCredentials } from "./bank-credentials";
@@ -33,17 +35,18 @@ export class ManualError extends Error {
       | "notFound"
       | "notManual"
       | "linkedToBank"
-      | "invalidSplit",
+      | "invalidSplit"
+      | "invalidGoal",
     message: string
   ) {
     super(message);
   }
 }
 
-const MAX_AMOUNT = 100_000_000;
-const round2 = (n: number) => Math.round(n * 100) / 100;
+export const MAX_AMOUNT = 100_000_000;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function parseDay(value: unknown): Date {
+export function parseDay(value: unknown): Date {
   const day = typeof value === "string" ? parseISODay(value) : null;
   // parseISODay lets 2026-02-31 roll into March.
   if (!day || toISODay(day) !== value || day.getFullYear() < 1990 || day.getFullYear() > 2100) {
@@ -64,11 +67,13 @@ export const MANUAL_BALANCE_SQL = `
       AND date(t.date, 'localtime') <= date('now', 'localtime')
   ), 0)`;
 
+/** Every account kept by hand. Those with a purpose other than spending are savings and investments. */
 export function listManualAccounts(workspaceId: number): ManualAccount[] {
   const rows = getDb()
     .prepare(
       `SELECT c.id, c.label, m.opening_balance AS openingBalance, m.opening_date AS openingDate,
-              m.is_cash AS isCash, m.takes_withdrawals AS takesWithdrawals,
+              m.is_cash AS isCash, m.takes_withdrawals AS takesWithdrawals, m.purpose,
+              m.opening_put_in AS openingPutIn, m.opening_set_at AS openingSetAt,
               ${MANUAL_BALANCE_SQL} AS balance,
               (SELECT COUNT(*) FROM transactions t WHERE t.credential_id = c.id) AS transactionCount
        FROM manual_accounts m JOIN bank_credentials c ON c.id = m.credential_id
@@ -78,10 +83,13 @@ export function listManualAccounts(workspaceId: number): ManualAccount[] {
     .all(workspaceId) as (Omit<ManualAccount, "isCash" | "takesWithdrawals"> & {
     isCash: number;
     takesWithdrawals: number;
+    openingPutIn: number | null;
+    openingSetAt: string | null;
   })[];
-  return rows.map((r) => ({
+  return rows.map(({ openingPutIn, openingSetAt, ...r }) => ({
     ...r,
-    balance: round2(r.balance),
+    // Savings and investments go by the last value given, not only by what moved.
+    balance: round2(r.purpose === "spending" ? r.balance : assetBook(r.id, { ...r, openingPutIn, openingSetAt }).value),
     isCash: r.isCash === 1,
     takesWithdrawals: r.takesWithdrawals === 1,
   }));
@@ -95,17 +103,22 @@ export interface ManualAccountInput {
   takesWithdrawals: boolean;
 }
 
-function checkAccount(workspaceId: number, input: ManualAccountInput, id?: number): ManualAccountInput {
-  const label = typeof input.label === "string" ? input.label.trim().slice(0, 60) : "";
+export function checkName(workspaceId: number, raw: unknown, id?: number): string {
+  const label = typeof raw === "string" ? raw.trim().slice(0, 60) : "";
   if (!label) throw new ManualError("invalidName", "Give the account a name.");
-  if (typeof input.openingBalance !== "number" || !Number.isFinite(input.openingBalance) || Math.abs(input.openingBalance) > MAX_AMOUNT) {
-    throw new ManualError("invalidAmount", "Enter a valid balance.");
-  }
-  parseDay(input.openingDate);
   const clash = getDb()
     .prepare("SELECT 1 FROM bank_credentials WHERE workspace_id = ? AND provider = ? AND label = ? AND id IS NOT ?")
     .get(workspaceId, MANUAL_PROVIDER, label, id ?? null);
   if (clash) throw new ManualError("nameTaken", "You already have an account with that name.");
+  return label;
+}
+
+function checkAccount(workspaceId: number, input: ManualAccountInput, id?: number): ManualAccountInput {
+  const label = checkName(workspaceId, input.label, id);
+  if (typeof input.openingBalance !== "number" || !Number.isFinite(input.openingBalance) || Math.abs(input.openingBalance) > MAX_AMOUNT) {
+    throw new ManualError("invalidAmount", "Enter a valid balance.");
+  }
+  parseDay(input.openingDate);
   return { ...input, label, openingBalance: round2(input.openingBalance) };
 }
 
@@ -201,7 +214,7 @@ interface Account {
   accountNumber: string;
 }
 
-function resolveAccount(workspaceId: number, credentialId: unknown, accountNumber: unknown): Account {
+export function resolveAccount(workspaceId: number, credentialId: unknown, accountNumber: unknown): Account {
   const db = getDb();
   const id = Number(credentialId);
   const own = Number.isInteger(id) ? getBankCredentialMeta(workspaceId, id) : null;
@@ -269,6 +282,12 @@ function chargeDate(workspaceId: number, account: Account, day: Date): string {
   return (parseISODay(bill) ?? day).toISOString();
 }
 
+export function isAssetAccount(credentialId: number): boolean {
+  return (
+    getDb().prepare("SELECT 1 FROM manual_accounts WHERE credential_id = ? AND purpose != 'spending'").get(credentialId) != null
+  );
+}
+
 interface CheckedInput {
   type: ManualTransactionInput["type"];
   amount: number;
@@ -300,6 +319,10 @@ function checkInput(workspaceId: number, input: ManualTransactionInput): Checked
     if (!isBankAccountProvider(from.provider) || !isBankAccountProvider(to.provider)) {
       throw new ManualError("invalidAccount", "Transfers go between bank accounts and wallets.");
     }
+  }
+  // Money leaves savings by moving back to a bank or wallet, and is spent from there.
+  if (input.type !== "transfer" && isAssetAccount(from.credentialId)) {
+    throw new ManualError("invalidAccount", "Pick an account you spend from.");
   }
   let categoryId: number | null = null;
   if (input.type !== "transfer" && input.categoryId != null) {
@@ -367,9 +390,34 @@ function insertChecked(workspaceId: number, c: CheckedInput): number {
 export function createManualTransaction(workspaceId: number, input: ManualTransactionInput): number {
   const checked = checkInput(workspaceId, input);
   const id = getDb().transaction(() => insertChecked(workspaceId, checked))();
-  // The bank may have reported this withdrawal already.
-  if (checked.type === "transfer") reconcileWithdrawals(workspaceId);
+  // The bank may have reported this one already.
+  if (checked.type === "transfer") reconcileTransfers(workspaceId);
   return id;
+}
+
+function reconcileTransfers(workspaceId: number): void {
+  reconcileAssets(workspaceId);
+  reconcileWithdrawals(workspaceId);
+}
+
+/**
+ * Money that reached a savings or investment account without passing through
+ * any account here, like an employer's pension payment: one half of a
+ * transfer, so it's neither income nor spending.
+ */
+export function createOutsideFlow(
+  workspaceId: number,
+  credentialId: number,
+  flow: { signed: number; day: Date; description: string; note: string | null }
+): number {
+  const account = { credentialId, provider: MANUAL_PROVIDER, accountNumber: MANUAL_ACCOUNT_NUMBER };
+  return insertRow(
+    workspaceId,
+    { type: "transfer", amount: Math.abs(flow.signed), day: flow.day, from: account, to: null, categoryId: null, description: flow.description, auto: true, note: flow.note },
+    account,
+    flow.signed,
+    null
+  );
 }
 
 interface ManualRow {
@@ -441,7 +489,7 @@ export function updateManualTransaction(workspaceId: number, id: number, input: 
     }
     return id;
   })();
-  if (checked.type === "transfer") reconcileWithdrawals(workspaceId);
+  if (checked.type === "transfer") reconcileTransfers(workspaceId);
   return result;
 }
 
@@ -582,7 +630,7 @@ function loadBankRow(workspaceId: number, id: number) {
        FROM transactions WHERE workspace_id = ? AND id = ?`
     )
     .get(workspaceId, id) as (Parameters<typeof linkToWallet>[1] & { is_manual: number }) | undefined;
-  if (!row || row.is_manual === 1 || row.charged_amount >= 0) {
+  if (!row || row.is_manual === 1) {
     throw new ManualError("notFound", "That transaction no longer exists.");
   }
   return row;
@@ -590,6 +638,7 @@ function loadBankRow(workspaceId: number, id: number) {
 
 export function sendToWallet(workspaceId: number, id: number, walletId: number): void {
   const row = loadBankRow(workspaceId, id);
+  if (row.charged_amount >= 0) throw new ManualError("notFound", "That transaction isn't money out.");
   if (!Number.isInteger(walletId) || !isManualAccount(workspaceId, walletId)) {
     throw new ManualError("invalidAccount", "Pick an account.");
   }
@@ -627,7 +676,7 @@ export function alignBalances(workspaceId: number, raw: unknown): void {
   }
   const db = getDb();
   db.transaction(() => {
-    const byHand = new Map(listManualAccounts(workspaceId).map((a) => [a.id, a]));
+    const byHand = new Map(listManualAccounts(workspaceId).filter((a) => a.purpose === "spending").map((a) => [a.id, a]));
     for (const item of raw as { credentialId?: unknown; accountNumber?: unknown; balance?: unknown }[]) {
       const id = Number(item?.credentialId);
       const account = byHand.get(id);

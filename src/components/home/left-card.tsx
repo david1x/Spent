@@ -75,6 +75,9 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
     ...(left.carryOver ? [{ key: "carriedIn", label: t("carriedIn"), amount: left.carriedIn, first: true }] : []),
     { key: "income", label: t("income"), amount: left.income, first: !left.carryOver },
     { key: "spent", label: t("spent"), amount: -left.spent },
+    ...(Math.abs(left.saved) >= 1
+      ? [{ key: "saved", label: t(left.saved > 0 ? "saved" : "unsaved"), amount: -left.saved, hint: t("savedHint") }]
+      : []),
     ...(left.carryOver && Math.abs(left.other) >= 1
       ? [{ key: "other", label: t("other"), amount: left.other, hint: t("otherHint") }]
       : []),

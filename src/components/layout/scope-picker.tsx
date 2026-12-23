@@ -32,7 +32,7 @@ export function ScopePicker() {
 
   const banks = (integrations ?? [])
     .map((i) => ({ integration: i, info: BANK_PROVIDERS.find((p) => p.id === i.provider) }))
-    .filter((b) => b.info?.kind === "bank");
+    .filter((b) => b.info?.kind === "bank" && !b.integration.isAsset);
   // A scope only makes sense once there's at least one bank to bundle cards under.
   if (banks.length === 0) return null;
 

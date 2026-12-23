@@ -1,3 +1,4 @@
+import type { AssetFlowInput, AssetInput, AssetLinkInput, AssetsPayload } from "./assets-types";
 import type {
   SyncPreview,
   SyncPreviewSummary,
@@ -744,7 +745,7 @@ export function getImportLayout(credentialId: number) {
   return fetchJSON<{ layout: ImportLayout | null }>(`/api/integrations/${credentialId}/import`);
 }
 
-const jsonBody = (method: "POST" | "PUT" | "PATCH", body: unknown): RequestInit => ({
+const jsonBody = (method: "POST" | "PUT" | "PATCH" | "DELETE", body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
@@ -804,6 +805,47 @@ export function sendToWallet(id: number, walletId: number) {
 
 export function takeBackFromWallet(id: number) {
   return fetchJSON<{ success: boolean }>(`/api/transactions/${id}/wallet`, { method: "DELETE" });
+}
+
+/** Savings and investments. */
+export function getAssets() {
+  return fetchJSON<AssetsPayload>("/api/assets");
+}
+
+export function createAsset(input: AssetInput) {
+  return fetchJSON<{ id: number }>("/api/assets", jsonBody("POST", input));
+}
+
+export function updateAsset(id: number, input: AssetInput) {
+  return fetchJSON<{ success: boolean }>(`/api/assets/${id}`, jsonBody("PUT", input));
+}
+
+export function deleteAsset(id: number) {
+  return fetchJSON<{ success: boolean }>(`/api/assets/${id}`, { method: "DELETE" });
+}
+
+export function setAssetValue(id: number, day: string, value: number) {
+  return fetchJSON<{ success: boolean }>(`/api/assets/${id}/values`, jsonBody("PUT", { day, value }));
+}
+
+export function deleteAssetValue(id: number, day: string) {
+  return fetchJSON<{ success: boolean }>(`/api/assets/${id}/values`, jsonBody("DELETE", { day }));
+}
+
+export function addAssetFlow(id: number, input: AssetFlowInput) {
+  return fetchJSON<{ success: boolean }>(`/api/assets/${id}/flows`, jsonBody("POST", input));
+}
+
+export function setAssetGoal(credentialId: number, accountNumber: string, goal: AssetInput["goal"]) {
+  return fetchJSON<{ success: boolean }>("/api/assets/goals", jsonBody("PUT", { credentialId, accountNumber, goal }));
+}
+
+export function linkToAsset(input: AssetLinkInput) {
+  return fetchJSON<{ linked: number }>("/api/assets/links", jsonBody("POST", input));
+}
+
+export function dismissAssetSuggestion(transactionId: number) {
+  return fetchJSON<{ success: boolean }>("/api/assets/links", jsonBody("DELETE", { transactionId }));
 }
 
 export function listManualMatches() {

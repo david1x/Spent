@@ -62,6 +62,8 @@ export interface PatternInput {
   keys: Map<string, string>;
   forecast: ForecastRange | null;
   income: IncomeInfo | null;
+  /** Already moved to savings this period. */
+  saved: number;
 }
 
 export function patternInsights(input: PatternInput): Insight[] {
@@ -435,7 +437,7 @@ function habits({ ctx, keys }: PatternInput, flexible: InsightRow[]): Insight[] 
 }
 
 /** What's left after spending: last period against earlier ones, and what this one may leave. */
-function balance({ rows, ctx, forecast, income }: PatternInput): Insight[] {
+function balance({ rows, ctx, forecast, income, saved }: PatternInput): Insight[] {
   const out: Insight[] = [];
   const past = pastPeriods(ctx, 7).map((p) => {
     const own = rows.filter((r) => r.counted && r.status === "completed" && !r.oneTime && inSpan(r, p));
@@ -504,14 +506,16 @@ function balance({ rows, ctx, forecast, income }: PatternInput): Insight[] {
     const earned = rows
       .filter((r) => r.counted && r.amount > 0 && r.status === "completed" && r.day >= forecast.periodStart && r.day <= ctx.today)
       .reduce((s, r) => s + r.amount, 0);
-    const spare = earned - forecast.high;
+    const aside = Math.max(0, Math.round(saved));
+    const spare = earned - forecast.high - aside;
     if (spare >= 500) {
       out.push({
         id: `spare_money:${forecast.periodStart}`,
         type: "spare_money",
         severity: "good",
         score: spare * 0.35 + 150,
-        params: { amount: roughly(spare), end: forecast.periodEnd, earned: Math.round(earned), high: forecast.high },
+        params: { amount: roughly(spare), end: forecast.periodEnd, earned: Math.round(earned), high: forecast.high, saved: aside },
+        link: { page: "savings" },
       });
     }
   }

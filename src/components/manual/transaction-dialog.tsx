@@ -43,6 +43,8 @@ interface AccountOption {
   provider: string;
   label: string;
   isCard: boolean;
+  /** Savings or investments: money only moves in and out, nothing is spent there. */
+  isAsset: boolean;
 }
 
 const accountKey = (credentialId: number, accountNumber: string) => `${credentialId}|${accountNumber}`;
@@ -58,6 +60,7 @@ function accountOptions(integrations: Integration[]): AccountOption[] {
       provider: i.provider,
       label: i.label,
       isCard: info?.kind === "card",
+      isAsset: i.isAsset,
     }));
   });
 }
@@ -151,12 +154,12 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
 
   const options = accountOptions(integrations.data ?? []);
   // Money moves between bank accounts and wallets; a card is paid by its bill.
-  const usable = type === "transfer" ? options.filter((o) => !o.isCard) : options;
+  const usable = type === "transfer" ? options.filter((o) => !o.isCard) : options.filter((o) => !o.isAsset);
   const byCredential = (id: number | null | undefined, number?: string) =>
     usable.find((o) => o.credentialId === id && (number === undefined || o.accountNumber === number || o.accountNumber === "")) ??
     usable.find((o) => o.credentialId === id);
 
-  const wallet = usable.find((o) => o.provider === MANUAL_PROVIDER);
+  const wallet = usable.find((o) => o.provider === MANUAL_PROVIDER && !o.isAsset);
   const from =
     usable.find((o) => o.key === pickedFrom) ??
     (edit ? byCredential(ends ? ends.from : edit.credentialId, ends ? undefined : edit.accountNumber) : undefined) ??

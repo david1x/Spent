@@ -3,9 +3,10 @@ import { manualResponse, readBody } from "@/server/lib/manual-response";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 import { NextResponse } from "next/server";
 
-/** Accounts kept by hand: a cash wallet, or a bank Spent can't connect to. */
+/** Accounts kept by hand to spend from: a cash wallet, or a bank Spent can't connect to. */
 export async function GET(request: Request) {
-  return NextResponse.json(listManualAccounts(getWorkspaceIdFromRequest(request)));
+  const accounts = listManualAccounts(getWorkspaceIdFromRequest(request));
+  return NextResponse.json(accounts.filter((a) => a.purpose === "spending"));
 }
 
 export async function POST(request: Request) {

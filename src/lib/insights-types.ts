@@ -222,7 +222,12 @@ export type InsightType =
   | "kept_less"
   | "lowest_month"
   | "spare_money"
-  | "small_subscriptions";
+  | "small_subscriptions"
+  | "asset_goal_reached"
+  | "asset_goal_behind"
+  | "asset_stale"
+  | "saving_missing"
+  | "saved_share";
 
 /** What a finding is about, for the feed's filter. */
 export type InsightGroup = "ahead" | "now" | "habit" | "good";
@@ -243,6 +248,8 @@ const GROUPS: Partial<Record<InsightType, InsightGroup>> = {
   new_recurring: "habit",
   budget_suggest: "habit",
   merchant_merge: "habit",
+  asset_goal_behind: "ahead",
+  asset_stale: "habit",
 };
 
 export function insightGroup(i: Pick<Insight, "type" | "severity">): InsightGroup {
@@ -269,6 +276,8 @@ export interface InsightLink {
   to?: string;
   /** Another page section instead of Transactions. */
   anchor?: "recurring" | "upcoming" | "committed" | "fees" | "budgets" | "merge";
+  /** Another page. */
+  page?: "savings";
 }
 
 export interface Insight {

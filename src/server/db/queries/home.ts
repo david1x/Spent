@@ -12,6 +12,7 @@ import type {
 } from "@/lib/types";
 import { BANK_PROVIDERS, MANUAL_PROVIDER } from "@/lib/types";
 import { countedSql, notCountedSql } from "./counted";
+import { onAssetSql, savedBetween, savingSideSql } from "../../lib/asset-value";
 import { scopeSql } from "../../lib/scope";
 import { countReviewQueue } from "./transactions";
 import { getCarriedOver, withCarry } from "./budgets";
@@ -44,16 +45,19 @@ export function getCashFlow(
   const notCounted = db
     .prepare(
       `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total, COUNT(*) as count
-       FROM transactions
-       WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
-         AND status = 'completed' AND charged_amount < 0
-         AND (kind = 'transfer' OR ${notCountedSql()}) AND ${scopeSql()}`
+       FROM transactions t
+       WHERE t.workspace_id = ? AND date(t.date, 'localtime') >= ? AND date(t.date, 'localtime') <= ?
+         AND t.status = 'completed' AND t.charged_amount < 0
+         AND (t.kind = 'transfer' OR ${notCountedSql("t")}) AND ${scopeSql("t")}
+         AND NOT ${savingSideSql("t")} AND NOT ${onAssetSql("t")}`
     )
     .get(workspaceId, from, to) as { total: number; count: number };
+  const saved = savedBetween(workspaceId, from, to, scopeSql("t"));
   return {
     income: income.total,
     expenses: expenses.total,
-    net: income.total - expenses.total,
+    saved,
+    net: income.total - expenses.total - saved,
     notCounted: notCounted.total,
     notCountedCount: notCounted.count,
   };

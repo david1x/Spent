@@ -186,6 +186,14 @@ Type what your bank shows and Spent corrects the balance, so what you have left 
 <tr>
 <td colspan="3" valign="top">
 
+### 🐷 Savings and investments
+Money put aside isn't money spent. Keep a deposit, an emergency fund, a study fund, a pension or a portfolio, with a goal and what it earned. Say once where a standing order goes and Spent links the rest. One number shows everything you have, and how it moved over the year.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
 ### 🌐 English & Hebrew (RTL)
 Toggle between English (default) and עברית from **Settings → Appearance**. Hebrew flips the entire app to right-to-left with translated UI, bank names, predefined categories, currency, and date formatting. Powered by [`next-intl`](https://next-intl.dev/): drop in a new `<locale>.json` under [`src/i18n/messages/`](src/i18n/messages/) to add another language.
 

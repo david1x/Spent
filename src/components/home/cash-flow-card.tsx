@@ -22,11 +22,14 @@ export function CashFlowCard({ data, period }: Props) {
   const { containerRef, tip, show, hide } = useChartTip<HTMLDivElement>();
   const link = (segment: string) =>
     period ? `/transactions?segment=${segment}&from=${period.from}&to=${period.to}` : "/transactions";
-  const flow = data.income + data.expenses;
+  // Money back from savings is its own line, not part of the bar.
+  const saved = Math.abs(data.saved) >= 1 ? data.saved : 0;
+  const flow = data.income + data.expenses + Math.max(0, saved);
   const pct = (n: number) => (flow > 0 ? `${Math.round((n / flow) * 100)}%` : "0%");
   const { income, expenses, net } = data;
-  const overspent = net < 0;
-  const hasFlow = income > 0 || expenses > 0;
+  // Saving more than was left over isn't overspending.
+  const overspent = expenses > income;
+  const hasFlow = income > 0 || expenses > 0 || saved > 0;
 
   return (
     <CardShell label={t("moneyInAndOut")}>
@@ -52,6 +55,15 @@ export function CashFlowCard({ data, period }: Props) {
                   onMouseEnter={(e) => show(e.currentTarget, <TipBody title={t("cashFlowSpent")} rows={[[tc("amount"), formatWhole(expenses, locale)], [tc("share"), pct(expenses)]]} />)}
                 />
               )}
+              {saved > 0 && (
+                <Link
+                  href="/savings"
+                  aria-label={`${t("cashFlowSaved")}: ${formatWhole(saved, locale)}`}
+                  className="block bg-money-savings outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ flexGrow: saved }}
+                  onMouseEnter={(e) => show(e.currentTarget, <TipBody title={t("cashFlowSaved")} rows={[[tc("amount"), formatWhole(saved, locale)], [tc("share"), pct(saved)]]} />)}
+                />
+              )}
             </div>
             <ChartTooltip tip={tip} />
           </div>
@@ -65,12 +77,20 @@ export function CashFlowCard({ data, period }: Props) {
         <Link href={link("spending")} className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
           <Row label={t("cashFlowSpent")}>{formatWhole(expenses, locale)}</Row>
         </Link>
+        {saved !== 0 ? (
+          <Link href="/savings" className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
+            <Row label={t(saved > 0 ? "cashFlowSaved" : "cashFlowUnsaved")}>
+              {saved < 0 ? "+" : ""}
+              {formatWhole(saved, locale)}
+            </Row>
+          </Link>
+        ) : null}
 
         <div className="border-t border-border pt-3">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
             <span className="text-[13.5px]">{t("leftThisMonth")}</span>
             <span className="font-serif text-[1.625rem] leading-none tabular-nums">
-              {overspent ? "−" : ""}
+              {net < 0 ? "−" : ""}
               {formatWhole(net, locale)}
             </span>
           </div>
@@ -81,6 +101,7 @@ export function CashFlowCard({ data, period }: Props) {
               <span>{t("overspentHint")}</span>
             </p>
           )}
+          {!overspent && net < 0 ? <p className="mt-1.5 text-xs text-muted-foreground">{t("oversavedHint")}</p> : null}
         </div>
 
         {data.notCounted > 0 ? (

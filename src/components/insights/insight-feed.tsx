@@ -46,6 +46,7 @@ function mixed(feed: Insight[]): Insight[] {
 
 export function linkHref(link: InsightLink | undefined): string | null {
   if (!link) return null;
+  if (link.page) return `/${link.page}`;
   if (link.anchor) return `#${link.anchor}`;
   const sp = new URLSearchParams();
   if (link.search) sp.set("search", link.search);
@@ -216,7 +217,7 @@ function FeedItem({
               href={href}
               className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12.5px] font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {insight.link?.anchor ? t("feed.jump") : t("feed.showTransactions")}
+              {insight.link?.page ? t("feed.openSavings") : insight.link?.anchor ? t("feed.jump") : t("feed.showTransactions")}
               <ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden />
             </Link>
           ) : null}

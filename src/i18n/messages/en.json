@@ -53,7 +53,8 @@
     "accountSecurity": "Account and security",
     "ownerAccount": "Owner",
     "viewOnlyAccount": "View only",
-    "guide": "Guide"
+    "guide": "Guide",
+    "savings": "Savings"
   },
   "home": {
     "pageTitle": "Home",
@@ -163,8 +164,7 @@
       "label": "In the bank",
       "labelCards": "Card bills",
       "asOf": "As of {when}",
-      "savingsLine": "plus {amount} in savings, not counted",
-      "savingsTag": "Savings",
+      "savingsLine": "{amount} more in savings and investments",
       "noBalance": "Your bank's balance shows up here after its next sync, or after importing a file that has a balance column.",
       "untilEnd": "Until {date}",
       "nothingDue": "Nothing is expected before then.",
@@ -188,7 +188,8 @@
       "setBalanceTitle": "How much is in {account} now?",
       "setBalanceHint": "New transactions change it from here. The next sync or file with a balance replaces it.",
       "balanceSaved": "Balance saved",
-      "changeBalance": "Change the balance of {account}"
+      "changeBalance": "Change the balance of {account}",
+      "toSavings": "to savings"
     },
     "left": {
       "label": "What I have left",
@@ -219,7 +220,10 @@
       "cardsWaiting": "Cards not charged yet",
       "cardsWaitingHint": "Bought already, but the bank wasn't charged for it yet.",
       "matches": "Not the same as your bank? Line them up in a moment.",
-      "align": "Match my bank"
+      "align": "Match my bank",
+      "saved": "To savings",
+      "unsaved": "From savings",
+      "savedHint": "Not spending, but no longer free to spend. It's on the Savings page."
     },
     "align": {
       "title": "Match my bank",
@@ -231,7 +235,10 @@
       "after": "What was carried over from last month is worked out again from these numbers, and new transactions continue from here. When a bank syncs, its own balance replaces what you wrote.",
       "save": "Match",
       "saved": "Matched with your bank"
-    }
+    },
+    "cashFlowSaved": "Put into savings",
+    "cashFlowUnsaved": "Taken from savings",
+    "oversavedHint": "You put aside more than this month left over."
   },
   "syncPill": {
     "noBanksConnected": "No banks connected",
@@ -1571,11 +1578,34 @@
       },
       "spare_money": {
         "title": "About {amount} looks free this month",
-        "detail": "{earned} came in, and even on the high side you'll spend about {high} by {end}. A good moment to move something to savings."
+        "detail": "{earned} came in, and even on the high side you'll spend about {high} by {end}. A good moment to move something to savings.",
+        "detail_saved": "{earned} came in and {saved} already went to savings. Even on the high side you'll spend about {high} by {end}, so there's room for a bit more."
       },
       "small_subscriptions": {
         "title": "Small subscriptions cost you {yearly} a year",
         "detail": "{count} fixed charges, about {monthly} a month together. Worth a quick look for one you no longer use."
+      },
+      "openSavings": "To savings",
+      "asset_goal_reached": {
+        "title": "You reached your goal: {name}",
+        "detail": "You wanted {target}, and it's there. Time for a new goal?"
+      },
+      "asset_goal_behind": {
+        "title": "{name}: a little more each month gets you there",
+        "detail": "{missing} to go until {date}. It takes {needed} a month, and lately {monthly} went in."
+      },
+      "asset_stale": {
+        "title": "{count, plural, one {What is {name} worth now?} other {# investments wait for a new value}}",
+        "detail": "The last value is from {date}. Updating it shows what you really have."
+      },
+      "saving_missing": {
+        "title": "Nothing moved to savings this month",
+        "detail": "In a usual month it's {usual}. Still time to do it."
+      },
+      "saved_share": {
+        "title": "{pct}% of this month's income went to savings",
+        "detail": "{amount} so far, against {usual} in a usual month.",
+        "detail_plain": "{amount} so far this month."
       }
     },
     "toast": {
@@ -2168,7 +2198,7 @@
     "transferFrom": "Came from {account}",
     "toWallet": "It went into {wallet}",
     "toWalletDone": "Moved to {wallet}. It no longer counts as spending.",
-    "takeBack": "It didn't go into a wallet",
+    "takeBack": "Unlink from {account}",
     "takeBackDone": "Counts as spending again",
     "accounts": {
       "title": "Accounts I keep myself",
@@ -2208,9 +2238,10 @@
       "invalidName": "Give the account a name.",
       "notFound": "That no longer exists.",
       "notManual": "Only transactions you added can be changed.",
-      "linkedToBank": "This came from a bank withdrawal. Change it on the bank's row.",
+      "linkedToBank": "This came from the bank. Change it on the bank's row.",
       "invalidSplit": "The parts must add up to the full amount.",
-      "generic": "Something went wrong. Try again."
+      "generic": "Something went wrong. Try again.",
+      "invalidGoal": "Enter a goal above zero."
     },
     "matches": {
       "title": "{count, plural, one {Is this the same purchase?} other {Are these the same purchases?}}",
@@ -2241,7 +2272,10 @@
       "stop": "Back to one category",
       "stopped": "Back in one category",
       "chip": "Split · {count}"
-    }
+    },
+    "takeBackDoneIn": "Counts as income again",
+    "toSavings": "To savings or investments…",
+    "fromSavings": "From savings or investments…"
   },
   "budgetEdit": {
     "title": "{name} budget",
@@ -2482,7 +2516,8 @@
       "align": "Compare the balance with your bank, and press \"Match my bank\" if it drifted.",
       "compare": "In Budgets, look at the month by weeks, then switch to the quarter: that's where habits show.",
       "ahead": "In Insights, read \"Looking ahead\": expensive months, holidays and yearly bills that are on their way.",
-      "save": "If money is left over, move it to savings now, before it disappears."
+      "save": "If money is left over, move it to savings now, before it disappears.",
+      "values": "On the Savings page, update what your pension and investments are worth."
     },
     "questions": {
       "title": "Common questions",
@@ -2525,7 +2560,196 @@
       "backup": {
         "q": "How do I keep my data safe?",
         "a": "In Settings, Data, download a backup now and then and keep it somewhere else. It opens only with the password you choose for it."
+      },
+      "savings": {
+        "q": "I move money to savings. Does it count as spending?",
+        "a": "No. On the Savings page, add an account, then tell Spent where the payment goes: from the suggestion on that page, or from the transaction's menu. From then on it's linked by itself. It still lowers what you have left, because that money is no longer free to spend."
+      },
+      "pension": {
+        "q": "How do I follow a pension or investments?",
+        "a": "Banks don't report them here, so you type the value once a month, from the fund's own app. Spent knows how much you put in, and shows the rest as a gain or a loss. It never counts as income until you take it out."
       }
+    }
+  },
+  "savings": {
+    "pageTitle": "Savings and investments",
+    "add": "New account",
+    "error": "Couldn't load this page. Try again in a moment.",
+    "types": {
+      "savings": "Savings",
+      "deposit": "Deposit",
+      "emergency": "Emergency fund",
+      "brokerage": "Investments",
+      "hishtalmut": "Study fund",
+      "gemel": "Provident fund",
+      "pension": "Pension",
+      "crypto": "Crypto",
+      "other": "Other"
+    },
+    "worth": {
+      "label": "Everything I have",
+      "accounts": "Accounts",
+      "savings": "Savings",
+      "investments": "Investments",
+      "total": "Total",
+      "today": "Today",
+      "now": "now",
+      "date": "Date",
+      "hint": "Money in accounts, savings and investments together.",
+      "up": "<b>{amount}</b> more than at the end of {month}.",
+      "down": "<b>{amount}</b> less than at the end of {month}.",
+      "cards": "{amount} of card purchases not charged yet are already taken off.",
+      "chartHint": "The end of each month, and today."
+    },
+    "saved": {
+      "label": "Saved this month",
+      "net": "Saved",
+      "rate": "{percent}% of what came in this month.",
+      "noIncome": "No income recorded this month yet.",
+      "nothing": "Nothing moved to savings this month yet.",
+      "negative": "More was taken out than put in.",
+      "outside": "{amount} of it came from outside, not from your accounts.",
+      "average": "{amount} in a usual month.",
+      "gain": "Gains so far:",
+      "loss": "Losses so far:"
+    },
+    "suggest": {
+      "title": "Looks like savings",
+      "body": "Tell Spent where this money goes. It stops counting as spending, and next time it's done for you.",
+      "count": "{count, plural, one {1 payment} other {# payments}} · usually {typical} · {total} in total",
+      "yes": "Where does it go?",
+      "no": "Not savings",
+      "dismissed": "Got it. It stays as spending.",
+      "failed": "Something went wrong. Try again."
+    },
+    "section": {
+      "savings": "Savings",
+      "investment": "Investments",
+      "addSavings": "Add savings",
+      "addInvestment": "Add an investment",
+      "savingsHint": "A deposit, an emergency fund, or money for a goal.",
+      "investmentHint": "Stocks, a study fund, a pension or crypto."
+    },
+    "empty": {
+      "title": "Money you kept, not spent",
+      "notSpending": "What you put aside stops counting as spending.",
+      "goal": "Set a goal and see when you'll reach it.",
+      "growth": "See what your investments earned, and everything you have in one place.",
+      "addSavings": "Add savings",
+      "addInvestment": "Add an investment"
+    },
+    "card": {
+      "fromBank": "Reported by the bank",
+      "more": "More for {name}",
+      "details": "Movements and details",
+      "edit": "Edit",
+      "goalSet": "Set a goal",
+      "goalChange": "Change the goal",
+      "flow": "Move money",
+      "value": "Update value",
+      "stale": "Last updated {date}. Worth a check.",
+      "reported": "The bank's figure from {date}",
+      "putIn": "{amount} put in",
+      "gain": "gained",
+      "loss": "lost",
+      "monthly": "About {amount} a month goes in"
+    },
+    "goal": {
+      "of": "Goal: {target}",
+      "done": "You reached the goal!",
+      "onTrack": "On track for {date}. It takes {amount} a month.",
+      "behind": "To get there by {date}, put in {amount} a month.",
+      "expected": "At this pace, you'll get there in {month}.",
+      "noPace": "{amount} to go."
+    },
+    "form": {
+      "createTitle": "New savings or investment account",
+      "createHint": "Pick a kind and write down what's there now. Nothing moves in the bank.",
+      "editTitle": "Edit account",
+      "kind": "Kind",
+      "savings": "Savings",
+      "investment": "Investments",
+      "name": "Name",
+      "balance": "How much is there now?",
+      "balanceHint": "From here on, every deposit adds to it.",
+      "startBalance": "Balance at the start",
+      "startDate": "On",
+      "startHint": "To say what it's worth today, use \"Update value\" instead.",
+      "putIn": "How much did you put in so far?",
+      "startPutIn": "Put in by the start",
+      "putInHint": "Shows how much of it is gains. Leave empty if you don't know.",
+      "optional": "Optional",
+      "goal": "I have a goal",
+      "goalAmount": "How much?",
+      "goalDay": "By when? (optional)",
+      "goalTitle": "A goal for {name}",
+      "goalHint": "How much you want to have there.",
+      "goalRemove": "Remove the goal",
+      "create": "Create",
+      "saved": "Saved",
+      "created": "{name} is ready",
+      "delete": "Delete account",
+      "deleteConfirm": "Delete {name}?",
+      "deleteEffect": "Its deposits and values go too. Bank payments linked to it will count as spending again. This can't be undone.",
+      "deleteYes": "Yes, delete",
+      "deleteNo": "Keep it",
+      "deleted": "{name} was deleted"
+    },
+    "flow": {
+      "title": "Money in or out of {name}",
+      "hint": "Just a record here. Nothing moves in the bank.",
+      "in": "Put in",
+      "out": "Took out",
+      "amount": "Amount",
+      "from": "Where from?",
+      "to": "Where to?",
+      "outsideIn": "From outside (an employer, say)",
+      "outsideOut": "Somewhere else",
+      "outsideHint": "Doesn't change your bank accounts.",
+      "bankHint": "When the bank reports it too, Spent joins the two by itself.",
+      "date": "Date",
+      "beforeValue": "The value was updated on {date}, after this. It already includes it, so the balance won't change.",
+      "doneIn": "{amount} added to {name}",
+      "doneOut": "{amount} taken out of {name}"
+    },
+    "value": {
+      "title": "What is {name} worth now?",
+      "hint": "Copy the number from the fund's or the bank's app.",
+      "amount": "Value",
+      "before": "In Spent now: {amount}",
+      "date": "As of",
+      "dateHint": "What changed since the last value counts as gain or loss.",
+      "saved": "Value updated"
+    },
+    "link": {
+      "titleOut": "Where did this money go?",
+      "titleIn": "Where did this money come from?",
+      "hintOut": "Pick the account. The payment stops counting as spending.",
+      "hintIn": "Pick the account. The money stops counting as income.",
+      "newAccount": "A new account",
+      "theNewAccount": "the new account",
+      "always": "Do the same with payments like this one",
+      "alwaysHint": "Past ones, and every new one that comes.",
+      "alwaysCount": "All {count} so far, and every new one that comes.",
+      "next": "Next",
+      "submit": "Save",
+      "done": "{count, plural, one {1 payment linked to {name}} other {# payments linked to {name}}}"
+    },
+    "details": {
+      "value": "Worth now",
+      "putIn": "Put in",
+      "gain": "Gain",
+      "flows": "Money in and out",
+      "values": "Value updates",
+      "noFlows": "No money in or out yet.",
+      "fromAccount": "From {account}",
+      "toAccount": "To {account}",
+      "outside": "From outside",
+      "early": "already in the starting balance",
+      "delete": "Delete",
+      "unlink": "Unlink",
+      "moreFlows": "{count, plural, one {1 older one isn't shown} other {# older ones aren't shown}}",
+      "start": "Start"
     }
   }
 }

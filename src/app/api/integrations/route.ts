@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { listBankCredentials } from "@/server/db/queries/bank-credentials";
+import { isAssetAccount } from "@/server/db/queries/manual";
+import { MANUAL_PROVIDER } from "@/lib/types";
 import { getCredentialStats } from "@/server/db/queries/sync-runs";
 import {
   getCardBillMatchCounts,
@@ -29,6 +31,7 @@ export async function GET(request: Request) {
       matchedBillCount: matchCounts.get(c.id) ?? 0,
       accounts: accountsByLogin.get(c.id) ?? [],
       linkedCardCount: linkedCards.get(c.id) ?? 0,
+      isAsset: c.provider === MANUAL_PROVIDER && isAssetAccount(c.id),
     };
   });
   return NextResponse.json(items);

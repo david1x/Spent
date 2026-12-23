@@ -43,7 +43,7 @@ export function markPopupShown(insight: Insight): void {
 }
 
 /** Suggestions and housekeeping can wait for the Insights page. */
-const NOT_NEWS = new Set<InsightType>(["budget_suggest", "merchant_merge", "fees", "refund", "new_recurring", "installments_ending"]);
+const NOT_NEWS = new Set<InsightType>(["budget_suggest", "merchant_merge", "fees", "refund", "new_recurring", "installments_ending", "asset_stale", "saved_share"]);
 const MIN_SCORE = 250;
 
 /** The most telling finding this browser hasn't popped up yet. */

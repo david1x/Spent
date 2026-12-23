@@ -277,12 +277,37 @@ export function insightText(
     case "spare_money":
       return {
         title: t("feed.spare_money.title", { amount: m("amount") }),
-        detail: t("feed.spare_money.detail", { earned: m("earned"), high: m("high"), end: d("end") }),
+        detail: t(num(p.saved) > 0 ? "feed.spare_money.detail_saved" : "feed.spare_money.detail", { earned: m("earned"), saved: m("saved"), high: m("high"), end: d("end") }),
       };
     case "small_subscriptions":
       return {
         title: t("feed.small_subscriptions.title", { yearly: m("yearly") }),
         detail: t("feed.small_subscriptions.detail", { count: num(p.count), monthly: m("monthly") }),
+      };
+    case "asset_goal_reached":
+      return {
+        title: t("feed.asset_goal_reached.title", { name: isolate(str(p.name)) }),
+        detail: t("feed.asset_goal_reached.detail", { target: m("target") }),
+      };
+    case "asset_goal_behind":
+      return {
+        title: t("feed.asset_goal_behind.title", { name: isolate(str(p.name)) }),
+        detail: t("feed.asset_goal_behind.detail", { missing: m("missing"), date: d("date"), needed: m("needed"), monthly: m("monthly") }),
+      };
+    case "asset_stale":
+      return {
+        title: t("feed.asset_stale.title", { count: num(p.count), name: isolate(str(p.name)) }),
+        detail: t("feed.asset_stale.detail", { date: d("date") }),
+      };
+    case "saving_missing":
+      return {
+        title: t("feed.saving_missing.title"),
+        detail: t("feed.saving_missing.detail", { usual: m("usual") }),
+      };
+    case "saved_share":
+      return {
+        title: t("feed.saved_share.title", { pct: num(p.pct) }),
+        detail: t(p.usual === null ? "feed.saved_share.detail_plain" : "feed.saved_share.detail", { amount: m("amount"), usual: m("usual") }),
       };
     case "merchant_merge":
       return {

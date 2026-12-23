@@ -60,6 +60,7 @@ import {
   takeBackFromWallet,
 } from "@/lib/api";
 import { SpreadDialog, canSpread } from "@/components/transactions/spread-dialog";
+import { LinkDialog } from "@/components/savings/link-dialog";
 import { SplitDialog, canSplit } from "@/components/manual/split-dialog";
 import { useQuickAdd } from "@/components/manual/quick-add";
 import { useManualError } from "@/components/manual/use-manual-error";
@@ -89,6 +90,7 @@ import {
   isForeignPurchase,
   type TransactionTextValues,
 } from "@/components/transactions/transaction-text-dialog";
+import { toISODay } from "@/lib/period";
 import { isRenamed, transactionName } from "@/lib/transaction-name";
 import { BudgetEditDialog } from "@/components/budget/budget-edit-popover";
 import { useAccess } from "@/components/access-provider";
@@ -586,6 +588,7 @@ export function useTransactionRowActions() {
   const [budgetCategory, setBudgetCategory] = useState<{ id: number; name: string } | null>(null);
   const [spreadingTxn, setSpreadingTxn] = useState<TransactionWithCategory | null>(null);
 
+  const [savingTxn, setSavingTxn] = useState<TransactionWithCategory | null>(null);
   const [splittingTxn, setSplittingTxn] = useState<TransactionWithCategory | null>(null);
   const [deletingTxn, setDeletingTxn] = useState<TransactionWithCategory | null>(null);
 
@@ -661,6 +664,7 @@ export function useTransactionRowActions() {
     spread: (txn) => setSpreadingTxn(txn),
     toggleOneTime: (txn) => void toggleOneTime(txn),
     split: (txn) => setSplittingTxn(txn),
+    toSavings: (txn) => setSavingTxn(txn),
     wallets: walletsQuery.data ?? [],
     editManual: (txn) => quickAdd({ edit: txn }),
     deleteManual: (txn) => setDeletingTxn(txn),
@@ -672,7 +676,10 @@ export function useTransactionRowActions() {
       void runRowAction(txn.id, () =>
         // Seen from the wallet's side, the deposit is the row to remove.
         txn.isManual ? deleteManualTransaction(txn.id) : takeBackFromWallet(txn.id)
-      ).then((ok) => ok && toast.success(tManual("takeBackDone"))),
+      ).then((ok) => ok && toast.success(tManual(
+        // The half on the other account has the opposite sign.
+        txn.chargedAmount < 0 !== Boolean(txn.isManual) ? "takeBackDone" : "takeBackDoneIn"
+      ))),
     editBudget: (txn) =>
       txn.categoryId != null &&
       setBudgetCategory({ id: txn.categoryId, name: categoryNameFor(txn.categoryId) }),
@@ -750,6 +757,8 @@ export function useTransactionRowActions() {
     setSpreadingTxn,
     saveSpread,
     splittingTxn,
+    savingTxn,
+    setSavingTxn,
     setSplittingTxn,
     saveSplit,
     deletingTxn,
@@ -834,6 +843,17 @@ function RowDialogs({
         onClose={() => controller.setSplittingTxn(null)}
         onSave={controller.saveSplit}
       />
+      <LinkDialog
+        target={
+          controller.savingTxn && {
+            transactionId: controller.savingTxn.id,
+            description: transactionName(controller.savingTxn),
+            amount: controller.savingTxn.chargedAmount,
+            date: toISODay(new Date(controller.savingTxn.date)),
+          }
+        }
+        onClose={() => controller.setSavingTxn(null)}
+      />
       <DeleteManualDialog
         txn={controller.deletingTxn}
         onClose={() => controller.setDeletingTxn(null)}
@@ -910,6 +930,8 @@ interface RowActions {
   toggleOneTime: (txn: TransactionWithCategory) => void;
   /** Share it between several categories. */
   split: (txn: TransactionWithCategory) => void;
+  /** It went into savings or investments, or came back from there. */
+  toSavings: (txn: TransactionWithCategory) => void;
   /** Accounts the user keeps by hand, to send a cash withdrawal to. */
   wallets: ManualAccount[];
   editManual: (txn: TransactionWithCategory) => void;
@@ -1565,6 +1587,8 @@ function OwnerMoreItems({
   const tManual = useTranslations("manual");
   // One half follows a bank withdrawal, so it changes only through the bank's row.
   const fromBank = txn.transfer != null && (txn.transfer.fromBank || !txn.isManual);
+  // Half of a transfer, or money that reached savings from outside.
+  const fixedKind = txn.transfer != null || (txn.isManual && txn.kind === "transfer");
   const isBankDebit =
     !txn.isManual &&
     !txn.transfer &&
@@ -1574,10 +1598,13 @@ function OwnerMoreItems({
     <>
         {txn.isManual && !fromBank ? (
           <>
-            <DropdownMenuItem onClick={() => actions.editManual(txn)}>
-              <Pencil className="h-3.5 w-3.5" />
-              {tManual("editAction")}
-            </DropdownMenuItem>
+            {/* Money from outside into savings has one side only; the savings page handles it. */}
+            {txn.kind === "transfer" && !txn.transfer ? null : (
+              <DropdownMenuItem onClick={() => actions.editManual(txn)}>
+                <Pencil className="h-3.5 w-3.5" />
+                {tManual("editAction")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem variant="destructive" onClick={() => actions.deleteManual(txn)}>
               <Trash2 className="h-3.5 w-3.5" />
               {tManual("deleteAction")}
@@ -1593,7 +1620,7 @@ function OwnerMoreItems({
         {fromBank ? (
           <DropdownMenuItem onClick={() => actions.takeBack(txn)}>
             <Undo2 className="h-3.5 w-3.5" />
-            {tManual("takeBack")}
+            {tManual("takeBack", { account: txn.transfer?.accountLabel ?? "" })}
           </DropdownMenuItem>
         ) : null}
         {canSplit(txn) ? (
@@ -1610,13 +1637,19 @@ function OwnerMoreItems({
               </DropdownMenuItem>
             ))
           : null}
+        {!txn.isManual && !txn.transfer && txn.status === "completed" ? (
+          <DropdownMenuItem onClick={() => actions.toSavings(txn)}>
+            <PiggyBank className="h-3.5 w-3.5" />
+            {tManual(txn.chargedAmount < 0 ? "toSavings" : "fromSavings")}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onClick={() => actions.openHistory(txn)}>
           <History className="h-3.5 w-3.5" />
           {t("historyOpen")}
         </DropdownMenuItem>
         {txn.categoryId != null && txn.chargedAmount < 0 && txn.categoryName ? (
           <DropdownMenuItem onClick={() => actions.editBudget(txn)}>
-            <PiggyBank className="h-3.5 w-3.5" />
+            <Wallet className="h-3.5 w-3.5" />
             {t("editCategoryBudget", { category: translateCategoryName(txn.categoryName, menu.tCat) })}
           </DropdownMenuItem>
         ) : null}
@@ -1679,8 +1712,8 @@ function OwnerMoreItems({
             </DropdownMenuItem>
           </>
         )}
-        {txn.transfer ? null : <DropdownMenuSeparator />}
-        {(txn.transfer ? [] : otherKinds[txn.kind]).map((opt) => (
+        {fixedKind ? null : <DropdownMenuSeparator />}
+        {(fixedKind ? [] : otherKinds[txn.kind]).map((opt) => (
           <DropdownMenuItem key={opt.value} onClick={() => actions.changeKind(txn, opt.value)}>
             <ArrowLeftRight className="h-3.5 w-3.5" />
             {opt.label}

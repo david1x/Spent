@@ -5,13 +5,14 @@ import { getAppSettings, getPeriodStartDay } from "../db/queries/settings";
 import { listAccountBalances } from "../db/queries/balances";
 import { estimateIlsCharge } from "../lib/fx-estimate";
 import { isBankAccountProvider } from "../lib/card-bills";
+import { savedBetween, savingSideSql } from "../lib/asset-value";
 import { scopeSql } from "../lib/scope";
 import { CREDIT_CARD_PAYMENT_PATTERNS } from "../lib/transfers";
 import { getIncomeTotal, getPeriodTotal } from "../db/queries/transactions";
 import { periodContaining, toISODay } from "@/lib/period";
 import { BANK_PROVIDERS } from "@/lib/types";
 import type { CashAccount, CashEvent, CashLeft, CashStatus } from "@/lib/cash-types";
-import { loadInsightRows } from "./data";
+import { type InsightRow, loadInsightRows } from "./data";
 import { buildMerchantKeys } from "./merchant";
 import { detectRecurring } from "./recurring";
 import { isExpected, projectSeries } from "./plans";
@@ -130,9 +131,10 @@ function buildLeft(
   const db = getDb();
   const income = round2(getIncomeTotal(workspaceId, at.periodStart, at.today));
   const spent = round2(getPeriodTotal(workspaceId, at.periodStart, at.today));
+  const saved = savedBetween(workspaceId, at.periodStart, at.today, scopeSql("t"));
   const carryOver = getAppSettings(workspaceId).carryOver;
-  const base = { carryOver, income, spent, cardsDue: at.cardsDue, periodStart: at.periodStart };
-  if (!carryOver) return { ...base, left: round2(income - spent), carriedIn: 0, other: 0 };
+  const base = { carryOver, income, spent, saved, cardsDue: at.cardsDue, periodStart: at.periodStart };
+  if (!carryOver) return { ...base, left: round2(income - spent - saved), carriedIn: 0, other: 0 };
 
   const known = new Set(accounts.filter((a) => !a.savings).map((a) => `${a.credentialId}|${a.accountNumber}`));
   const rows = db
@@ -168,7 +170,7 @@ function buildLeft(
     ...base,
     left,
     carriedIn: round2(left - moved),
-    other: round2(moved - (income - spent)),
+    other: round2(moved - (income - spent - saved)),
   };
 }
 
@@ -291,20 +293,32 @@ function bankRecurring(workspaceId: number, now: Date, today: string, until: str
   if (rows.length === 0) return [];
   const feedback = loadFeedback(workspaceId, now);
   const keys = buildMerchantKeys(workspaceId, rows.map((r) => r.description));
-  const series = detectRecurring(rows, keys, {
-    today,
-    historyStart: rows[0].day,
-    excluded: feedback.notRecurring,
-    overrides: loadOverrides(workspaceId),
-  });
+  const detect = (list: InsightRow[]) =>
+    detectRecurring(list, keys, {
+      today,
+      historyStart: rows[0].day,
+      excluded: feedback.notRecurring,
+      overrides: loadOverrides(workspaceId),
+    }).filter(isExpected);
+  // A standing order to savings isn't spending, but it still leaves the bank.
+  const toSavings = new Set(
+    getDb()
+      .prepare(`SELECT t.id FROM transactions t WHERE t.workspace_id = ? AND t.charged_amount < 0 AND ${savingSideSql("t")}`)
+      .pluck()
+      .all(workspaceId) as number[]
+  );
+  const savings = rows.filter((r) => toSavings.has(r.id)).map((r): InsightRow => ({ ...r, kind: "expense" }));
+  const series = [
+    ...detect(rows).map((s) => ({ ...s, kind: s.direction === "income" ? ("income" as const) : ("bill" as const) })),
+    ...detect(savings).map((s) => ({ ...s, kind: "saving" as const })),
+  ];
   const out: CashEvent[] = [];
   for (const s of series) {
-    if (!isExpected(s)) continue;
     for (const date of projectSeries(s, until)) {
       if (date < addDays(today, -LATE_DAYS)) continue;
       out.push({
         date,
-        kind: s.direction === "income" ? "income" : "bill",
+        kind: s.kind,
         label: s.merchant,
         amount: s.direction === "income" ? s.typical : -s.typical,
         estimated: s.variable,
