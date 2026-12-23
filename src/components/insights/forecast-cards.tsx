@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 import { day, money } from "./insight-format";
 
 const STRIPES =
-  "repeating-linear-gradient(135deg, color-mix(in oklch, var(--primary) 55%, transparent) 0 4px, color-mix(in oklch, var(--primary) 22%, transparent) 4px 8px)";
-const BAND = "color-mix(in oklch, var(--primary) 22%, transparent)";
+  "repeating-linear-gradient(135deg, color-mix(in oklab, var(--primary) 55%, transparent) 0 4px, color-mix(in oklab, var(--primary) 22%, transparent) 4px 8px)";
+const BAND = "color-mix(in oklab, var(--primary) 22%, transparent)";
 
 /** Where this period is likely to land, as a range against the target. */
 export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming: UpcomingCharge[] }) {
@@ -190,7 +190,7 @@ function ForecastExpanded({ data, upcoming }: { data: ForecastRange; upcoming: U
                   />
                 ) : null}
                 <div
-                  className={cn("relative w-full max-w-12 rounded-t-md transition-colors", c.current ? "bg-primary" : "bg-[color-mix(in_oklch,var(--primary)_30%,var(--muted))] hover:bg-[color-mix(in_oklch,var(--primary)_55%,var(--muted))]")}
+                  className={cn("relative w-full max-w-12 rounded-t-md transition-colors", c.current ? "bg-primary" : "bg-[color-mix(in_oklab,var(--primary)_30%,var(--muted))] hover:bg-[color-mix(in_oklab,var(--primary)_55%,var(--muted))]")}
                   style={{ height: h(c.total) }}
                 />
               </div>
@@ -311,7 +311,7 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
                   )}
                   style={{ height: `${(total / max) * 78}%` }}
                 >
-                  <div className="bg-[color-mix(in_oklch,var(--primary)_35%,transparent)]" style={{ height: `${(p.recurring / Math.max(total, 1)) * 100}%` }} />
+                  <div className="bg-[color-mix(in_oklab,var(--primary)_35%,transparent)]" style={{ height: `${(p.recurring / Math.max(total, 1)) * 100}%` }} />
                   <div className="bg-primary" style={{ height: `${(p.installments / Math.max(total, 1)) * 100}%` }} />
                 </div>
                 <span className={cn("text-[10.5px] text-muted-foreground", (isSel || p.current) && "font-semibold text-foreground")}>
@@ -329,7 +329,7 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
           {t("committed.installments")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-[color-mix(in_oklch,var(--primary)_35%,transparent)]" />
+          <span className="size-2.5 rounded-sm bg-[color-mix(in_oklab,var(--primary)_35%,transparent)]" />
           {t("committed.recurring")}
         </span>
         {!chosen ? <span className="ms-auto">{t("committed.clickHint")}</span> : null}
@@ -368,7 +368,7 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
             ))}
             {chosen.items.map((item, i) => (
               <li key={`r-${item.merchant}-${i}`} className="flex items-center gap-2 py-1.5">
-                <span className="size-2 shrink-0 rounded-sm bg-[color-mix(in_oklch,var(--primary)_35%,transparent)]" aria-hidden />
+                <span className="size-2 shrink-0 rounded-sm bg-[color-mix(in_oklab,var(--primary)_35%,transparent)]" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">
                   <bdi>{item.merchant}</bdi>
                 </span>

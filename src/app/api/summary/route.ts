@@ -13,6 +13,8 @@ import { getAllCategories } from "@/server/db/queries/categories";
 import {
   getAllBudgets,
   getAutoBudgetAverage,
+  getCarriedOver,
+  withCarry,
 } from "@/server/db/queries/budgets";
 import { getPeriodStartDay, getWorkspaceSetting } from "@/server/db/queries/settings";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
@@ -32,6 +34,7 @@ import type {
   CategoryChanges,
   CategoryWithData,
 } from "@/lib/types";
+import { UNCATEGORIZED_ID } from "@/lib/types";
 import { withRequestScope } from "@/server/lib/scope";
 
 function parseISODate(s: string): Date {
@@ -68,6 +71,7 @@ async function handleGET(request: Request) {
   const prevSpend = getCategorySpendInRange(workspaceId, prevFrom, prevTo);
   const topMerchants = getTopMerchantPerCategory(workspaceId, from, to);
   const explicitBudgets = getAllBudgets(workspaceId);
+  const carriedOver = getCarriedOver(workspaceId, from);
   const needsReviewCounts = getNeedsReviewCountByCategory(workspaceId, from, to);
   const needsReviewMap = new Map(
     needsReviewCounts.map((r) => [r.categoryId, r.count])
@@ -126,6 +130,8 @@ async function handleGET(request: Request) {
         transactionCount: count,
         topMerchant,
         budget: 0,
+        baseBudget: 0,
+        carriedOver: null,
         isAutoBudget: false,
         vsLastMonth,
         remaining: 0,
@@ -138,7 +144,8 @@ async function handleGET(request: Request) {
     }
 
     const explicit = budgetMap.get(cat.id);
-    const budget = explicit?.monthlyAmount ?? 0;
+    const baseBudget = explicit?.monthlyAmount ?? 0;
+    const budget = withCarry(baseBudget, carriedOver.get(cat.id));
     const remaining = Math.max(0, budget - spent);
     const perDayRemaining =
       daysUntilPayday > 0 && remaining > 0
@@ -162,6 +169,8 @@ async function handleGET(request: Request) {
       transactionCount: count,
       topMerchant,
       budget,
+      baseBudget,
+      carriedOver: baseBudget > 0 ? (carriedOver.get(cat.id) ?? null) : null,
       isAutoBudget: false,
       vsLastMonth,
       remaining,
@@ -223,15 +232,20 @@ async function handleGET(request: Request) {
     const usesOwn =
       parent.budgetMode === "budgeted" && ownExplicit !== undefined;
     let budget = 0;
+    let baseBudget = 0;
+    let carried: number | null = null;
     let budgetSource: BudgetSource = "rollup";
     if (usesOwn && ownExplicit) {
-      budget = ownExplicit.monthlyAmount;
+      baseBudget = ownExplicit.monthlyAmount;
+      carried = carriedOver.get(parent.id) ?? null;
+      budget = withCarry(baseBudget, carried ?? undefined);
       budgetSource = "own";
     } else {
-      budget = kidRows.reduce(
-        (s, r) => (r.budgetMode === "budgeted" ? s + r.budget : s),
-        0
-      );
+      const budgeted = kidRows.filter((r) => r.budgetMode === "budgeted");
+      budget = budgeted.reduce((s, r) => s + r.budget, 0);
+      baseBudget = budgeted.reduce((s, r) => s + r.baseBudget, 0);
+      const carrying = budgeted.filter((r) => r.carriedOver !== null);
+      carried = carrying.length > 0 ? carrying.reduce((s, r) => s + (r.carriedOver ?? 0), 0) : null;
       budgetSource = "rollup";
     }
 
@@ -256,6 +270,8 @@ async function handleGET(request: Request) {
       transactionCount,
       topMerchant,
       budget,
+      baseBudget,
+      carriedOver: carried,
       isAutoBudget: false,
       vsLastMonth,
       remaining,
@@ -308,6 +324,20 @@ async function handleGET(request: Request) {
   };
   for (const s of currentSpend) addChange(s.categoryId, "current", s.amount);
   for (const s of comparedSpend) addChange(s.categoryId, "previous", s.amount);
+  // Spending with no category yet, so the change adds up to the period totals.
+  const sumOf = (rows: { amount: number }[]) => rows.reduce((s, r) => s + r.amount, 0);
+  const periodTotal = getPeriodTotal(workspaceId, from, to);
+  const uncategorizedNow = periodTotal - sumOf(currentSpend);
+  const uncategorizedThen = getPeriodTotal(workspaceId, prevFrom, compareTo) - sumOf(comparedSpend);
+  if (uncategorizedNow >= 1 || uncategorizedThen >= 1) {
+    changeRows.set(UNCATEGORIZED_ID, {
+      categoryId: UNCATEGORIZED_ID,
+      name: "",
+      color: "#8A94A3",
+      current: Math.max(0, uncategorizedNow),
+      previous: Math.max(0, uncategorizedThen),
+    });
+  }
   const changes: CategoryChanges = {
     sameDays: inProgress,
     previousFrom: prevFrom,
@@ -315,7 +345,6 @@ async function handleGET(request: Request) {
     rows: [...changeRows.values()].filter((r) => r.current > 0 || r.previous > 0),
   };
 
-  const periodTotal = getPeriodTotal(workspaceId, from, to);
   const transactionCount = getPeriodCount(workspaceId, from, to);
 
   // Hero total comes from the workspace-level monthly target. ALL spend

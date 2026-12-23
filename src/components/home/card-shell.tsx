@@ -17,7 +17,7 @@ export function CardShell({ label, action, children, className }: CardShellProps
   return (
     <section
       className={cn(
-        "flex h-full min-w-0 flex-col rounded-xl border border-border bg-card px-5 py-5 shadow-[0_1px_2px_oklch(0.4_0.03_70/0.06),0_8px_24px_-12px_oklch(0.4_0.03_70/0.14)] md:px-[1.375rem]",
+        "flex h-full min-w-0 flex-col rounded-xl border border-border bg-card px-5 py-5 shadow-(--card-shadow) md:px-[1.375rem]",
         className
       )}
     >

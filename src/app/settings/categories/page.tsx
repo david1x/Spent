@@ -393,7 +393,7 @@ function NewGroupDialog({ kind }: { kind: CategoryKind }) {
               onValueChange={(v) => v && setK(v as CategoryKind)}
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue>{(v: CategoryKind) => (v === "income" ? "Income" : "Expense")}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="expense">Expense</SelectItem>

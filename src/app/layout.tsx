@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Inter, Fraunces, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter, Fraunces, Geist_Mono, Rubik } from "next/font/google";
 import { cookies } from "next/headers";
 import { getLocale, getMessages } from "next-intl/server";
 import { I18nProvider } from "@/i18n/client-provider";
@@ -12,15 +12,25 @@ import { accessFor, isAuthEnabled, ownerName, SESSION_COOKIE } from "@/server/au
 import { dirFor, isLocale, defaultLocale } from "@/i18n/routing";
 import "./globals.css";
 
+// The generated fallbacks are resized Arial, which has Hebrew letters and
+// would win over the Hebrew font below, so they're off.
 const inter = Inter({
   variable: "--font-sans",
   subsets: ["latin"],
+  adjustFontFallback: false,
 });
 
 const fraunces = Fraunces({
   variable: "--font-serif",
   subsets: ["latin"],
   display: "swap",
+  adjustFontFallback: false,
+});
+
+const rubik = Rubik({
+  variable: "--font-hebrew",
+  subsets: ["hebrew", "latin"],
+  adjustFontFallback: false,
 });
 
 const geistMono = Geist_Mono({
@@ -28,9 +38,23 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Spent",
-  description: "Personal finance tracker with AI-powered categorization",
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "Spent",
+    description: "Personal finance tracker with AI-powered categorization",
+    manifest: `/app.webmanifest?lang=${await getLocale()}`,
+    appleWebApp: { title: "Spent" },
+  };
+}
+
+export const viewport: Viewport = {
+  // The page background, so the phone's status bar blends in.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f7f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1116" },
+  ],
+  // Lets the tab bar sit above the phone's home indicator.
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({
@@ -53,7 +77,7 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dir}
-      className={`${inter.variable} ${fraunces.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${fraunces.variable} ${geistMono.variable} ${rubik.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">

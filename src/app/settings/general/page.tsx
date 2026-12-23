@@ -199,7 +199,7 @@ function GeneralForm({
           </div>
           <Select value={months} onValueChange={(v) => v && setMonths(v)}>
             <SelectTrigger>
-              <SelectValue />
+              <SelectValue>{(v: string) => `${v} ${v === "1" ? tCommon("month") : tCommon("months")}`}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {[1, 2, 3, 6, 12].map((m) => (
@@ -217,7 +217,7 @@ function GeneralForm({
           <div className="text-xs font-medium text-foreground/80">{t("payday")}</div>
           <Select value={paydayDay} onValueChange={(v) => v && setPaydayDay(v)}>
             <SelectTrigger>
-              <SelectValue />
+              <SelectValue>{(v: string) => t("ordinalOfMonth", { ordinal: v })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
@@ -401,7 +401,7 @@ function ExchangeRatesCard() {
                   ? t("fxThrough", { date: formatDay(latest, locale) })
                   : t("fxNone")}
               </div>
-              <div className={stale ? "text-xs text-amber-700 dark:text-amber-400" : "text-xs text-muted-foreground"}>
+              <div className={stale ? "text-xs text-status-heads-up-ink" : "text-xs text-muted-foreground"}>
                 {/* Each part isolated so Latin codes and numbers keep their order in Hebrew. */}
                 {[
                   stale ? t("fxStale", { count: ageDays ?? 0 }) : null,

@@ -1,14 +1,16 @@
 import "server-only";
 
 import { getDb } from "../db";
-import { getPeriodStartDay } from "../db/queries/settings";
+import { getAppSettings, getPeriodStartDay } from "../db/queries/settings";
 import { listAccountBalances } from "../db/queries/balances";
 import { estimateIlsCharge } from "../lib/fx-estimate";
 import { isBankAccountProvider } from "../lib/card-bills";
 import { scopeSql } from "../lib/scope";
+import { CREDIT_CARD_PAYMENT_PATTERNS } from "../lib/transfers";
+import { getIncomeTotal, getPeriodTotal } from "../db/queries/transactions";
 import { periodContaining, toISODay } from "@/lib/period";
 import { BANK_PROVIDERS } from "@/lib/types";
-import type { CashAccount, CashEvent, CashStatus } from "@/lib/cash-types";
+import type { CashAccount, CashEvent, CashLeft, CashStatus } from "@/lib/cash-types";
 import { loadInsightRows } from "./data";
 import { buildMerchantKeys } from "./merchant";
 import { detectRecurring } from "./recurring";
@@ -21,6 +23,8 @@ import { addDays, addMonths } from "./math";
 const BILL_DAYS = 5;
 /** A recurring item this many days overdue still counts as coming (a late salary). */
 const LATE_DAYS = 10;
+/** Banks sync daily, so a balance older than this may be far off. */
+const STALE_DAYS = 3;
 
 const CARD_PROVIDER_SQL = BANK_PROVIDERS.filter((b) => b.kind === "card")
   .map((b) => `'${b.id}'`)
@@ -39,20 +43,29 @@ const localDay = (iso: string) => toISODay(new Date(iso));
 export function buildCashStatus(workspaceId: number, now = new Date()): CashStatus {
   const db = getDb();
   const today = toISODay(now);
-  const periodEnd = toISODay(periodContaining(now, getPeriodStartDay(workspaceId)).end);
+  const period = periodContaining(now, getPeriodStartDay(workspaceId));
+  const periodStart = toISODay(period.start);
+  const periodEnd = toISODay(period.end);
 
   const accounts: CashAccount[] = listAccountBalances(workspaceId).map((a) => ({
     ...a,
+    stale: !a.manual && now.getTime() - Date.parse(`${a.updatedAt.replace(" ", "T")}Z`) > STALE_DAYS * 86_400_000,
     balanceIls:
       a.currency === "ILS" ? a.balance : (estimateIlsCharge(db, a.currency, a.balance, now.toISOString()) ?? a.balance),
   }));
   const available = round2(accounts.filter((a) => !a.savings).reduce((s, a) => s + a.balanceIls, 0));
   const savings = round2(accounts.filter((a) => a.savings).reduce((s, a) => s + a.balanceIls, 0));
-  const asOf = accounts.reduce<string | null>((m, a) => (m === null || a.updatedAt < m ? a.updatedAt : m), null);
-  const hasBank =
-    (db.prepare("SELECT provider FROM bank_credentials WHERE workspace_id = ?").all(workspaceId) as { provider: string }[]).some(
-      (c) => isBankAccountProvider(c.provider)
-    );
+  const asOf = accounts.filter((a) => !a.manual).reduce<string | null>((m, a) => (m === null || a.updatedAt < m ? a.updatedAt : m), null);
+  const logins = db
+    .prepare(
+      `SELECT c.id AS credentialId, c.provider, c.label FROM bank_credentials c WHERE c.workspace_id = ? ORDER BY c.id`
+    )
+    .all(workspaceId) as { credentialId: number; provider: string; label: string | null }[];
+  const banks = logins.filter((c) => isBankAccountProvider(c.provider));
+  const hasBank = banks.length > 0;
+  const withBalance = new Set(accounts.map((a) => a.credentialId));
+  const scoped = scopedLogins(workspaceId);
+  const withoutBalance = banks.filter((b) => !withBalance.has(b.credentialId) && scoped.has(b.credentialId));
 
   const statements = cardStatements(workspaceId, today);
   // Card statements just after the period hold purchases already made, and
@@ -62,6 +75,11 @@ export function buildCashStatus(workspaceId: number, now = new Date()): CashStat
   const all = [...statements, ...bills];
   const events = all.filter((e) => e.date <= periodEnd).sort(byDate);
   const later = all.filter((e) => e.date > periodEnd).sort(byDate);
+  const cardsDue = round2(-statements.reduce((s, e) => s + e.amount, 0));
+  const left =
+    accounts.length > 0
+      ? buildLeft(workspaceId, accounts, { available, cardsDue, periodStart, today, hasCards: logins.some((l) => !isBankAccountProvider(l.provider)) })
+      : null;
   const projected = round2(available + events.reduce((s, e) => s + e.amount, 0));
 
   return {
@@ -70,12 +88,87 @@ export function buildCashStatus(workspaceId: number, now = new Date()): CashStat
     available,
     savings,
     asOf,
+    left,
+    withoutBalance,
     today,
     periodEnd,
     events,
     projected,
     later,
     projectedAfterLater: round2(projected + later.reduce((s, e) => s + e.amount, 0)),
+  };
+}
+
+/** Bank logins the budget scope covers (all of them when there's none). */
+function scopedLogins(workspaceId: number): Set<number> {
+  return new Set(
+    getDb()
+      .prepare(
+        `SELECT x.credential_id FROM (SELECT id AS credential_id, '' AS account_number FROM bank_credentials WHERE workspace_id = ?) x
+         WHERE ${scopeSql("x")}`
+      )
+      .pluck()
+      .all(workspaceId) as number[]
+  );
+}
+
+/**
+ * What's left, and where it came from. The total is worked out from real
+ * balances, never by adding up months of history, so a missing old
+ * transaction can't throw it off. What was carried in is then what must have
+ * been there when the period started: the total, less everything that moved
+ * it since.
+ *
+ * A card bill moves nothing here. Its purchases were taken off the day they
+ * were made, and paying them only swaps a debt for the money.
+ */
+function buildLeft(
+  workspaceId: number,
+  accounts: CashAccount[],
+  at: { available: number; cardsDue: number; periodStart: string; today: string; hasCards: boolean }
+): CashLeft {
+  const db = getDb();
+  const income = round2(getIncomeTotal(workspaceId, at.periodStart, at.today));
+  const spent = round2(getPeriodTotal(workspaceId, at.periodStart, at.today));
+  const carryOver = getAppSettings(workspaceId).carryOver;
+  const base = { carryOver, income, spent, cardsDue: at.cardsDue, periodStart: at.periodStart };
+  if (!carryOver) return { ...base, left: round2(income - spent), carriedIn: 0, other: 0 };
+
+  const known = new Set(accounts.filter((a) => !a.savings).map((a) => `${a.credentialId}|${a.accountNumber}`));
+  const rows = db
+    .prepare(
+      `SELECT t.credential_id AS cid, t.account_number AS acc, t.provider, t.kind, t.status, t.description,
+              t.charged_amount AS amount, t.card_bill_credential_id AS bill
+       FROM transactions t
+       WHERE t.workspace_id = ? AND date(t.date, 'localtime') BETWEEN ? AND ? AND ${scopeSql("t")}`
+    )
+    .all(workspaceId, at.periodStart, at.today) as {
+    cid: number | null;
+    acc: string;
+    provider: string;
+    kind: string;
+    status: string;
+    description: string;
+    amount: number;
+    bill: number | null;
+  }[];
+  let moved = 0;
+  for (const r of rows) {
+    if (isBankAccountProvider(r.provider)) {
+      if (r.status !== "completed" || !known.has(`${r.cid}|${r.acc}`)) continue;
+      const cardBill =
+        r.bill != null ||
+        (at.hasCards && r.kind === "transfer" && r.amount < 0 && CREDIT_CARD_PAYMENT_PATTERNS.some((p) => p.test(r.description)));
+      if (cardBill) continue;
+    }
+    moved += r.amount;
+  }
+  const left = round2(at.available - at.cardsDue);
+  return {
+    ...base,
+    left,
+    carriedIn: round2(left - moved),
+    other: round2(moved - (income - spent)),
   };
 }
 

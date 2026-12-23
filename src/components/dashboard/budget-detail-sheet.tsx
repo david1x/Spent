@@ -1,7 +1,8 @@
 "use client";
 
 import { useAccess } from "@/components/access-provider";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bar,
@@ -52,15 +53,25 @@ import {
   Home,
   Sparkles,
   Briefcase,
+  Coffee,
+  Dumbbell,
+  PawPrint,
+  Gift,
+  Baby,
+  TrendingUp,
+  RotateCcw,
 } from "lucide-react";
 import {
   approveTransactionCategory,
   getCategories,
   getCategoryDetail,
-  updateBudget,
   updateCategoryBudgetMode,
   type CategoryDetail,
 } from "@/lib/api";
+import { BudgetEditPopover } from "@/components/budget/budget-edit-popover";
+import { useQuickAdd } from "@/components/manual/quick-add";
+import { translateCategoryName } from "@/lib/i18n-data";
+import type { Locale } from "@/i18n/routing";
 import { formatCurrency, formatDate } from "@/lib/formatters";
 import { Switch } from "@/components/ui/switch";
 import type { Category, TransactionWithCategory } from "@/lib/types";
@@ -86,7 +97,28 @@ const ICON_MAP: Record<string, LucideIcon> = {
   sparkles: Sparkles,
   "circle-dot": CircleDot,
   briefcase: Briefcase,
+  coffee: Coffee,
+  dumbbell: Dumbbell,
+  "paw-print": PawPrint,
+  gift: Gift,
+  baby: Baby,
+  "trending-up": TrendingUp,
+  "rotate-ccw": RotateCcw,
 };
+
+/** Text and amounts in the reader's language. */
+function useDetailText() {
+  const t = useTranslations("budgetSheet");
+  const tCat = useTranslations("categoriesSeeded");
+  const locale = useLocale() as Locale;
+  return {
+    t,
+    locale,
+    money: (n: number) => formatCurrency(n, "ILS", locale),
+    day: formatDate,
+    category: (name: string) => translateCategoryName(name, tCat),
+  };
+}
 
 interface BudgetDetailSheetProps {
   categoryId: number | null;
@@ -123,7 +155,7 @@ export function BudgetDetailSheet({
         {detailQuery.isLoading || !detailQuery.data ? (
           <DetailSkeleton />
         ) : (
-          <DetailContent data={detailQuery.data} />
+          <DetailContent data={detailQuery.data} onLeave={onClose} />
         )}
       </SheetContent>
     </Sheet>
@@ -141,7 +173,10 @@ function DetailSkeleton() {
   );
 }
 
-function DetailContent({ data }: { data: CategoryDetail }) {
+function DetailContent({ data, onLeave }: { data: CategoryDetail; onLeave: () => void }) {
+  const { t, locale, money, day, category } = useDetailText();
+  const tDash = useTranslations("dashboard");
+  const quickAdd = useQuickAdd();
   const { readOnly } = useAccess();
   const queryClient = useQueryClient();
   // The same row menus and "apply to this merchant" toast as the Transactions page.
@@ -163,7 +198,7 @@ function DetailContent({ data }: { data: CategoryDetail }) {
     invalidate();
   };
   const handleChangeCategory = async (id: number, categoryId: number) => {
-    const txn = data.needsReviewTransactions.find((t) => t.id === id);
+    const txn = data.needsReviewTransactions.find((x) => x.id === id);
     if (txn) rows.actions.changeCategory(txn, categoryId);
   };
 
@@ -175,15 +210,17 @@ function DetailContent({ data }: { data: CategoryDetail }) {
     invalidate();
   };
 
-  const handleSaveBudget = async (amount: number | null) => {
-    await updateBudget(data.category.id, amount);
-    invalidate();
-  };
-
   const Icon = ICON_MAP[data.category.icon ?? "circle-dot"] ?? CircleDot;
   const iconColor = shade(data.category.color);
   const pct = Math.min(100, Math.round(data.percentSpent));
-  const isTracking = data.category.budgetMode === "tracking";
+  // A parent whose subcategories have budgets shows their sum, whatever its own mode.
+  const isTracking =
+    data.category.budgetMode === "tracking" && !(data.budgetSource === "rollup" && data.budget > 0);
+  const over = data.budget > 0 && data.spent > data.budget;
+  const prevMonth = new Date(`${data.period.from}T12:00:00`);
+  prevMonth.setMonth(prevMonth.getMonth() - 1);
+  const prevLabel =
+    locale === "he" ? prevMonth.toLocaleDateString("he-IL", { month: "long" }) : data.prevPeriodLabel;
 
   const chartData = useMemo(
     () =>
@@ -210,16 +247,16 @@ function DetailContent({ data }: { data: CategoryDetail }) {
           <div className="min-w-0 flex-1">
             <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
               {data.category.kind === "income"
-                ? "Income category"
-                : "Expense category"}
+                ? t("incomeCategory")
+                : t("expenseCategory")}
             </div>
             <SheetTitle className="truncate font-serif text-2xl font-normal">
-              {data.category.name}
+              {category(data.category.name)}
             </SheetTitle>
           </div>
           {data.category.kind !== "income" && (
             <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-              <span>Budget</span>
+              <span>{t("budget")}</span>
               <Switch
                 size="sm"
                 checked={!isTracking}
@@ -231,17 +268,19 @@ function DetailContent({ data }: { data: CategoryDetail }) {
 
         {isTracking ? (
           <div className="mt-2 grid grid-cols-2 gap-3">
-            <Stat label="Spent" value={formatCurrency(data.spent)} />
+            <Stat label={t("spent")} value={money(data.spent)} />
             <Stat
-              label="Typical / month"
+              label={t("typical")}
               value={
                 data.vsTypical && data.vsTypical.typical > 0
-                  ? formatCurrency(data.vsTypical.typical)
-                  : "—"
+                  ? money(data.vsTypical.typical)
+                  : "-"
               }
               sublabel={
                 data.vsTypical && data.vsTypical.typical > 0
-                  ? `${Math.round(data.vsTypical.percentDiff) >= 0 ? "+" : ""}${Math.round(data.vsTypical.percentDiff)}% this month`
+                  ? t("typicalDiff", {
+                      diff: `${Math.round(data.vsTypical.percentDiff) >= 0 ? "+" : ""}${Math.round(data.vsTypical.percentDiff)}`,
+                    })
                   : undefined
               }
             />
@@ -249,17 +288,23 @@ function DetailContent({ data }: { data: CategoryDetail }) {
         ) : (
           <>
             <div className="mt-2 grid grid-cols-3 gap-3">
-              <Stat label="Spent" value={formatCurrency(data.spent)} />
-              <BudgetStat
-                amount={data.budget}
-                isAuto={data.isAutoBudget}
-                onSave={handleSaveBudget}
-              />
+              <Stat label={t("spent")} value={money(data.spent)} />
+              <BudgetStat data={data} />
               <Stat
-                label="Left"
-                value={formatCurrency(Math.max(0, data.budget - data.spent))}
+                label={over ? tDash("statusOver") : t("left")}
+                value={money(Math.abs(data.budget - data.spent))}
               />
             </div>
+
+            {data.budget > 0 && data.carriedOver != null && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {Math.abs(data.carriedOver) < 0.5
+                  ? tDash("carriedNone")
+                  : tDash(data.carriedOver > 0 ? "carriedPlus" : "carriedMinus", {
+                      amount: money(Math.abs(data.carriedOver)),
+                    })}
+              </p>
+            )}
 
             {data.budget > 0 && (
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-background/40">
@@ -267,7 +312,7 @@ function DetailContent({ data }: { data: CategoryDetail }) {
                   className="h-full rounded-full transition-all"
                   style={{
                     width: `${pct}%`,
-                    background: shade(data.category.color),
+                    background: over ? "var(--status-over)" : data.category.color,
                   }}
                 />
               </div>
@@ -296,44 +341,47 @@ function DetailContent({ data }: { data: CategoryDetail }) {
 
         <div className="grid grid-cols-2 gap-3">
           <Card>
-            <CardLabel>VS. LAST MONTH</CardLabel>
+            <CardLabel>{t("vsLast")}</CardLabel>
             <div className="mt-1 font-serif text-2xl tabular-nums">
               {data.prevSpent > 0
-                ? `${data.spent - data.prevSpent >= 0 ? "+" : "-"}${formatCurrency(Math.abs(data.spent - data.prevSpent))}`
-                : "—"}
+                ? (
+                    <bdi dir="ltr">
+                      {data.spent - data.prevSpent >= 0 ? "+" : "-"}
+                      {money(Math.abs(data.spent - data.prevSpent))}
+                    </bdi>
+                  )
+                : "-"}
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
               {data.prevSpent > 0 ? (
                 <>
-                  {data.prevPeriodLabel}: {formatCurrency(data.prevSpent)}
+                  {prevLabel}: {money(data.prevSpent)}
                   {data.vsLastMonth != null && (
                     <>
                       {" · "}
-                      {Math.abs(Math.round(data.vsLastMonth))}%{" "}
-                      {data.vsLastMonth < 0 ? "lower" : "higher"}
+                      {t(data.vsLastMonth < 0 ? "lower" : "higher", { pct: Math.abs(Math.round(data.vsLastMonth)) })}
                     </>
                   )}
                 </>
               ) : (
-                "No spending last period"
+                t("noSpendLast")
               )}
             </div>
           </Card>
 
           <Card>
-            <CardLabel>AVG / TRANSACTION</CardLabel>
+            <CardLabel>{t("avg")}</CardLabel>
             <div className="mt-1 font-serif text-2xl tabular-nums">
-              {formatCurrency(data.avgPerTransaction)}
+              {money(data.avgPerTransaction)}
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              {data.transactionCount} transaction
-              {data.transactionCount === 1 ? "" : "s"} this period
+              {t("txCount", { count: data.transactionCount })}
             </div>
           </Card>
         </div>
 
         <Card>
-          <CardLabel>DAILY SPEND THIS PERIOD</CardLabel>
+          <CardLabel>{t("daily")}</CardLabel>
           <div className="mt-2 h-32">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -360,10 +408,10 @@ function DetailContent({ data }: { data: CategoryDetail }) {
                     return (
                       <div className="rounded-md border bg-popover px-2 py-1 text-xs shadow-md">
                         <div className="font-medium">
-                          {formatDate(p.date)}
+                          {day(p.date)}
                         </div>
                         <div className="tabular-nums text-muted-foreground">
-                          {formatCurrency(p.amount)}
+                          {money(p.amount)}
                         </div>
                       </div>
                     );
@@ -389,22 +437,30 @@ function DetailContent({ data }: { data: CategoryDetail }) {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-medium">
-              Transactions · {data.transactionCount}
+              {t("transactions", { count: data.transactionCount })}
             </h3>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 gap-1 text-xs"
-              disabled
-              title="Manual transaction entry not available yet"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add
-            </Button>
+            {readOnly ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1 text-xs"
+                onClick={() => {
+                  // The sheet would sit over the dialog on phones.
+                  onLeave();
+                  quickAdd({
+                    type: data.category.kind === "income" ? "income" : "expense",
+                    categoryId: data.category.isParent ? undefined : data.category.id,
+                  });
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" /> {t("add")}
+              </Button>
+            )}
           </div>
           <div className="overflow-hidden rounded-2xl border bg-card">
             {data.transactions.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground">
-                No transactions in this category for this period.
+                {t("empty")}
               </div>
             ) : (
               <TransactionRowList transactions={data.transactions} controller={rows} />
@@ -425,10 +481,8 @@ function ChildrenBreakdownSection({
   budgetSource: "own" | "rollup" | "leaf";
   color: string;
 }) {
-  const banner =
-    budgetSource === "own"
-      ? "Budget set on this parent. Children's budgets are tracked individually but don't roll up here."
-      : "Budget rolled up from sub-categories. Set a budget on this parent to override.";
+  const { t, money, category } = useDetailText();
+  const banner = budgetSource === "own" ? t("ownBanner") : t("rollupBanner");
   return (
     <div
       className="space-y-3 rounded-2xl p-4"
@@ -436,10 +490,10 @@ function ChildrenBreakdownSection({
     >
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-medium">
-          Sub-categories · {children.length}
+          {t("subcategories", { count: children.length })}
         </h3>
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {budgetSource === "own" ? "Own budget" : "Rolled up"}
+          {budgetSource === "own" ? t("ownBudget") : t("rolledUp")}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">{banner}</p>
@@ -456,17 +510,17 @@ function ChildrenBreakdownSection({
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ background: c.color }}
                 />
-                <span className="truncate text-sm font-medium">{c.name}</span>
+                <span className="truncate text-sm font-medium">{category(c.name)}</span>
               </div>
               <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums">
                 <div className="text-end">
-                  <div className="font-medium">{formatCurrency(c.spent)}</div>
+                  <div className="font-medium">{money(c.spent)}</div>
                   <div className="text-[10px] text-muted-foreground">
                     {c.budget > 0
-                      ? `of ${formatCurrency(c.budget)}`
+                      ? t("of", { amount: money(c.budget) })
                       : c.budgetMode === "tracking"
-                        ? "tracking"
-                        : "no budget"}
+                        ? t("tracking")
+                        : t("noBudget")}
                   </div>
                 </div>
                 {c.budget > 0 && (
@@ -475,7 +529,7 @@ function ChildrenBreakdownSection({
                       className="h-full rounded-full"
                       style={{
                         width: `${pct}%`,
-                        background: shade(c.color),
+                        background: c.color,
                       }}
                     />
                   </div>
@@ -502,6 +556,7 @@ function NeedsReviewSection({
   onChange: (id: number, categoryId: number) => void;
   color: string;
 }) {
+  const { t, money, day, category } = useDetailText();
   return (
     <div
       className="space-y-2 rounded-2xl p-4"
@@ -510,28 +565,27 @@ function NeedsReviewSection({
       <div className="flex items-center gap-2">
         <HelpCircle
           className="h-4 w-4"
-          style={{ color: "var(--status-heads-up)" }}
+          style={{ color: "var(--status-heads-up-ink)" }}
         />
         <h3 className="text-sm font-medium">
-          Needs review · {transactions.length}
+          {t("review", { count: transactions.length })}
         </h3>
       </div>
       <p className="text-xs text-muted-foreground">
-        The AI wasn&apos;t sure about these. Approve to keep, or pick a different
-        category. Either way, the choice is remembered for next time.
+        {t("reviewHint")}
       </p>
       <ul className="mt-2 space-y-2">
-        {transactions.map((t) => (
+        {transactions.map((txn) => (
           <li
-            key={t.id}
+            key={txn.id}
             className="flex items-center justify-between gap-3 rounded-xl bg-background/70 p-3"
           >
             <div className="min-w-0 flex-1">
               <div className="break-words text-sm font-medium">
-                <bdi>{transactionName(t)}</bdi>
+                <bdi>{transactionName(txn)}</bdi>
               </div>
               <div className="text-xs text-muted-foreground tabular-nums">
-                {formatDate(t.date)} · {formatCurrency(t.chargedAmount)}
+                {day(txn.date)} · {money(txn.chargedAmount)}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -543,10 +597,10 @@ function NeedsReviewSection({
                     variant="outline"
                     className="border-none p-0"
                     style={{
-                      color: t.categoryColor ?? undefined,
+                      color: txn.categoryColor ?? undefined,
                     }}
                   >
-                    {t.categoryName ?? "Uncategorized"}
+                    {txn.categoryName ? category(txn.categoryName) : t("uncategorized")}
                   </Badge>
                   <ChevronDown className="h-3 w-3 text-muted-foreground" />
                 </DropdownMenuTrigger>
@@ -554,13 +608,13 @@ function NeedsReviewSection({
                   {categories.map((cat) => (
                     <DropdownMenuItem
                       key={cat.id}
-                      onClick={() => onChange(t.id, cat.id)}
+                      onClick={() => onChange(txn.id, cat.id)}
                     >
                       <div
                         className="me-2 size-2 shrink-0 rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
-                      <span className="whitespace-nowrap">{cat.name}</span>
+                      <span className="whitespace-nowrap">{category(cat.name)}</span>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -568,10 +622,10 @@ function NeedsReviewSection({
               <Button
                 size="sm"
                 className="h-7 gap-1 px-2 text-xs"
-                onClick={() => onApprove(t.id)}
+                onClick={() => onApprove(txn.id)}
               >
                 <Check className="h-3.5 w-3.5" />
-                Approve
+                {t("approve")}
               </Button>
             </div>
           </li>
@@ -605,110 +659,41 @@ function Stat({
   );
 }
 
-function BudgetStat({
-  amount,
-  isAuto,
-  onSave,
-}: {
-  amount: number;
-  isAuto: boolean;
-  onSave: (amount: number | null) => Promise<void> | void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const { readOnly } = useAccess();
-
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [editing]);
-
-  const startEdit = () => {
-    setDraft(amount > 0 ? String(Math.round(amount * 100) / 100) : "");
-    setEditing(true);
-  };
-
-  const cancel = () => {
-    setEditing(false);
-    setDraft("");
-  };
-
-  const commit = async () => {
-    if (saving) return;
-    const trimmed = draft.trim();
-    let next: number | null;
-    if (trimmed === "") {
-      next = null;
-    } else {
-      const parsed = Number(trimmed);
-      if (!Number.isFinite(parsed) || parsed < 0) {
-        cancel();
-        return;
-      }
-      next = parsed === 0 ? null : parsed;
-    }
-    setSaving(true);
-    try {
-      await onSave(next);
-      setEditing(false);
-    } finally {
-      setSaving(false);
-    }
-  };
-
+function BudgetStat({ data }: { data: CategoryDetail }) {
+  const { t, money, category } = useDetailText();
+  const rollup = data.budgetSource === "rollup";
   return (
     <div>
       <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-        Budget
+        {t("budget")}
       </div>
-      {readOnly ? (
-        <div className={amount > 0 ? "mt-0.5 font-serif text-xl tabular-nums" : "mt-0.5 text-sm text-muted-foreground"}>
-          {amount > 0 ? formatCurrency(amount) : "None"}
-        </div>
-      ) : editing ? (
-        <input
-          ref={inputRef}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step="any"
-          value={draft}
-          disabled={saving}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void commit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              cancel();
-            }
-          }}
-          className="mt-0.5 w-full rounded-md border border-border bg-background/70 px-1.5 py-0.5 font-serif text-xl tabular-nums outline-none focus:border-foreground/40 disabled:opacity-60"
-          placeholder="auto"
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={startEdit}
-          className="group mt-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-          aria-label="Edit budget amount"
-        >
-          <span className={amount > 0 ? "font-serif text-xl tabular-nums" : "text-sm font-medium underline-offset-4 group-hover:underline"}>
-            {amount > 0 ? formatCurrency(amount) : "Set budget"}
-          </span>
-          <Pencil className="h-3 w-3 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-        </button>
-      )}
-      {!editing && isAuto && amount > 0 && (
-        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          auto
-        </div>
+      <BudgetEditPopover
+        categoryId={data.category.id}
+        categoryName={category(data.category.name)}
+        amount={data.budget}
+        rollup={rollup}
+        align="start"
+        trigger={
+          <button
+            type="button"
+            className="group mt-0.5 flex w-full cursor-pointer items-center gap-1.5 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            aria-label={t("editAmount")}
+          >
+            <span
+              className={
+                data.budget > 0
+                  ? "font-serif text-xl tabular-nums"
+                  : "text-sm font-medium underline-offset-4 group-hover:underline"
+              }
+            >
+              {data.budget > 0 ? money(data.budget) : t("setBudget")}
+            </span>
+            <Pencil className="h-3 w-3 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+          </button>
+        }
+      />
+      {data.isAutoBudget && data.budget > 0 && (
+        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{t("auto")}</div>
       )}
     </div>
   );
@@ -731,10 +716,9 @@ function tint(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
+// Keeps the hue vivid: orange darkened the usual way turns brown.
 function shade(hex: string): string {
-  const { r, g, b } = parseHex(hex);
-  const factor = 0.78;
-  return `rgb(${Math.round(r * factor)}, ${Math.round(g * factor)}, ${Math.round(b * factor)})`;
+  return `oklch(from ${hex} calc(l * 0.9) calc(c * 1.15) h)`;
 }
 
 function parseHex(hex: string): { r: number; g: number; b: number } {

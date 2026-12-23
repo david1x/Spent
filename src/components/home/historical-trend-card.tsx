@@ -335,7 +335,7 @@ function Chart({
                 className={
                   isNow || active === i
                     ? "fill-primary"
-                    : "fill-[color-mix(in_oklch,var(--primary)_30%,var(--muted))]"
+                    : "fill-[color-mix(in_oklab,var(--primary)_30%,var(--muted))]"
                 }
               />
             )}

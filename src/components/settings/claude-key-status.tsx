@@ -10,9 +10,9 @@ import { getClaudeKeyStatus, testClaudeKey, type ClaudeKeyCheck } from "@/lib/ap
 export const CLAUDE_KEY_QUERY = ["claude-key"] as const;
 
 const TONE = {
-  good: "text-[color-mix(in_oklch,var(--status-on-track)_75%,var(--foreground))]",
-  warn: "text-[color-mix(in_oklch,var(--status-heads-up)_70%,var(--foreground))]",
-  bad: "text-[color-mix(in_oklch,var(--status-over)_80%,var(--foreground))]",
+  good: "text-[color-mix(in_oklab,var(--status-on-track)_75%,var(--foreground))]",
+  warn: "text-[var(--status-heads-up-ink)]",
+  bad: "text-[color-mix(in_oklab,var(--status-over)_80%,var(--foreground))]",
 } as const;
 
 const CHECK_TONE: Record<ClaudeKeyCheck, keyof typeof TONE> = {

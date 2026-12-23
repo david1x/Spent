@@ -23,10 +23,12 @@ import {
 import { ProviderBadge } from "@/components/setup/provider-badge";
 import { SectionShell } from "@/components/settings/section-shell";
 import { BankDetailSheet, MovedInCardsSection } from "@/components/settings/bank-detail-sheet";
+import { SyncPreviewButton, useSyncPreviews } from "@/components/sync/sync-preview";
 import { useBankSync } from "@/components/settings/use-bank-sync";
 import { ImportFileDialog } from "@/components/settings/import-file-dialog";
 import { listIntegrations } from "@/lib/api";
-import { BANK_PROVIDERS } from "@/lib/types";
+import { BANK_PROVIDERS, MANUAL_PROVIDER } from "@/lib/types";
+import { ManualAccountsSection } from "@/components/manual/manual-accounts-section";
 import { translateProviderName, useFormatterLabels } from "@/lib/i18n-data";
 import { formatLastSync } from "@/lib/formatters";
 import type { Integration } from "@/lib/types";
@@ -43,11 +45,14 @@ export default function BankSettingsPage() {
   const tBanks = useTranslations("banks");
   const labels = useFormatterLabels();
 
-  const { data: integrations = [] } = useQuery({
+  const { data: all = [] } = useQuery({
     queryKey: ["integrations"],
     queryFn: listIntegrations,
   });
+  // Accounts kept by hand never sync; they have their own section.
+  const integrations = useMemo(() => all.filter((i) => i.provider !== MANUAL_PROVIDER), [all]);
   const { start, stateFor, anySyncing } = useBankSync();
+  const previews = useSyncPreviews();
   const [sheet, setSheet] = useState<SheetState>({
     open: false,
     mode: "edit",
@@ -200,7 +205,7 @@ export default function BankSettingsPage() {
                         radius={9}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-sm font-medium">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                           {integration.label}
                           <StatusPill
                             lastSyncAt={integration.lastSyncAt}
@@ -215,6 +220,7 @@ export default function BankSettingsPage() {
                         </div>
                       </div>
                     </button>
+                    <SyncPreviewButton preview={previews.get(integration.id)} name={integration.label || localName} />
                     {info.syncPaused ? (
                       <Button
                         variant="ghost"
@@ -249,6 +255,7 @@ export default function BankSettingsPage() {
           </div>
         )}
         <MovedInCardsSection />
+        <ManualAccountsSection />
       </SectionShell>
 
       <BankDetailSheet
@@ -285,27 +292,27 @@ function StatusPill({
   const t = useTranslations("settings.bank");
   if (paused) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
         <PauseCircle className="h-3 w-3" /> {t("statusPaused")}
       </span>
     );
   }
   if (syncing) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
         <Loader2 className="h-3 w-3 animate-spin" /> {t("statusSyncing")}
       </span>
     );
   }
   if (!lastSyncAt) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-status-heads-up/15 px-1.5 py-0.5 text-[10px] text-status-heads-up-ink">
         <CircleAlert className="h-3 w-3" /> {t("statusNeverSynced")}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
       <CircleCheck className="h-3 w-3" /> {t("statusConnected")}
     </span>
   );

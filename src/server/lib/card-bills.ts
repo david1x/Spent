@@ -35,11 +35,13 @@ interface Candidate {
   date: string;
 }
 
+// Statements are the card company's: purchases the user typed in are left out
+// here, or the total would no longer equal the bank's debit.
 const CYCLES_SQL = `
   SELECT account_number AS accountNumber, processed_date AS processedDate,
          -SUM(charged_amount) AS total
   FROM transactions
-  WHERE workspace_id = ? AND credential_id = ? AND status = 'completed'
+  WHERE workspace_id = ? AND credential_id = ? AND status = 'completed' AND is_manual = 0
   GROUP BY account_number, processed_date
   HAVING total > 0`;
 
@@ -50,6 +52,8 @@ const CANDIDATES_SQL = `
     AND charged_amount < 0
     AND kind != 'income'
     AND card_bill_credential_id IS NULL
+    AND is_manual = 0
+    AND NOT EXISTS (SELECT 1 FROM transactions d WHERE d.transfer_of = transactions.id)
     AND ABS(-charged_amount - ?) <= ${AMOUNT_TOLERANCE}
     AND ABS(julianday(date) - julianday(?)) <= ${MAX_DAYS_APART}`;
 
@@ -69,7 +73,7 @@ const CYCLE_PARTS_SQL = `
          -SUM(charged_amount) AS ils, -SUM(original_amount) AS original
   FROM transactions
   WHERE workspace_id = ? AND credential_id = ? AND account_number = ? AND processed_date = ?
-    AND status = 'completed'
+    AND status = 'completed' AND is_manual = 0
   GROUP BY currency`;
 
 /** A debit in a foreign currency account, matched in that currency. */

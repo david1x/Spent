@@ -1,4 +1,6 @@
 import type {
+  SyncPreview,
+  SyncPreviewSummary,
   SetupStatus,
   AppSettings,
   TransactionWithCategory,
@@ -21,7 +23,11 @@ import type {
   ImportRow,
   ImportResult,
   CategoryRequest,
+  ManualAccount,
+  ManualMatch,
+  ManualTransactionInput,
 } from "./types";
+import type { ImportLayout } from "./import-file";
 import type { InsightsPayload, RecurringCadence } from "./insights-types";
 import type { CashStatus } from "./cash-types";
 import { getActiveWorkspaceIdSync } from "./workspace-store";
@@ -489,6 +495,11 @@ export function getCategories(kind?: CategoryKindFilter) {
   return fetchJSON<Category[]>(`/api/categories${qs}`);
 }
 
+/** Category ids, most used lately first. */
+export function getCategoryUsage() {
+  return fetchJSON<number[]>("/api/categories/usage");
+}
+
 /**
  * Sets a transaction's category. With `applyToMerchant`, every other
  * transaction from the same merchant (same direction) gets it too.
@@ -581,7 +592,10 @@ export interface CategoryDetail {
     isParent: boolean;
   };
   spent: number;
+  /** With what carried over; `baseBudget` is the amount the user set. */
   budget: number;
+  baseBudget: number;
+  carriedOver: number | null;
   isAutoBudget: boolean;
   budgetSource: "own" | "rollup" | "leaf";
   vsTypical: { typical: number; percentDiff: number } | null;
@@ -613,11 +627,11 @@ export function getBudgets() {
   return fetchJSON<Budget[]>("/api/budgets");
 }
 
-export function updateBudget(categoryId: number, amount: number | null) {
+export function updateBudget(categoryId: number, amount: number | null, rollover?: boolean) {
   return fetchJSON<{ success: boolean }>("/api/budgets", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ categoryId, amount }),
+    body: JSON.stringify({ categoryId, amount, rollover }),
   });
 }
 
@@ -692,12 +706,98 @@ export function listIntegrations() {
 }
 
 /** Rows from a bank's exported file, mapped client-side, saved under one login. */
-export function importTransactionsFile(credentialId: number, rows: ImportRow[], balance?: ImportBalance | null) {
+export function importTransactionsFile(
+  credentialId: number,
+  rows: ImportRow[],
+  balance: ImportBalance | null,
+  layout: ImportLayout
+) {
   return fetchJSON<ImportResult>(`/api/integrations/${credentialId}/import`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rows, ...(balance ? { balance } : {}) }),
+    body: JSON.stringify({ rows, layout, ...(balance ? { balance } : {}) }),
   });
+}
+
+/** How the columns of this connection's files were matched last time. */
+export function getImportLayout(credentialId: number) {
+  return fetchJSON<{ layout: ImportLayout | null }>(`/api/integrations/${credentialId}/import`);
+}
+
+const jsonBody = (method: "POST" | "PUT", body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+/** Accounts kept by hand: wallets, and banks Spent can't connect to. */
+export function listManualAccounts() {
+  return fetchJSON<ManualAccount[]>("/api/accounts");
+}
+
+export type ManualAccountInput = Pick<
+  ManualAccount,
+  "label" | "openingBalance" | "openingDate" | "isCash" | "takesWithdrawals"
+>;
+
+export function createManualAccount(input: ManualAccountInput) {
+  return fetchJSON<{ id: number }>("/api/accounts", jsonBody("POST", input));
+}
+
+export function updateManualAccount(id: number, input: ManualAccountInput) {
+  return fetchJSON<{ success: boolean }>(`/api/accounts/${id}`, jsonBody("PUT", input));
+}
+
+export function deleteManualAccount(id: number) {
+  return fetchJSON<{ success: boolean }>(`/api/accounts/${id}`, { method: "DELETE" });
+}
+
+/** What's in a bank account now, for a bank that doesn't report it. */
+export function setAccountBalance(credentialId: number, balance: number, accountNumber?: string) {
+  return fetchJSON<{ success: boolean }>(`/api/accounts/${credentialId}/balance`, jsonBody("PUT", { balance, accountNumber }));
+}
+
+export function createManualTransaction(input: ManualTransactionInput) {
+  return fetchJSON<{ id: number }>("/api/transactions", jsonBody("POST", input));
+}
+
+export function updateManualTransaction(id: number, input: ManualTransactionInput) {
+  return fetchJSON<{ id: number }>(`/api/transactions/${id}/manual`, jsonBody("PUT", input));
+}
+
+export function deleteManualTransaction(id: number) {
+  return fetchJSON<{ success: boolean }>(`/api/transactions/${id}/manual`, { method: "DELETE" });
+}
+
+export function setTransactionSplits(id: number, splits: { categoryId: number; amount: number }[]) {
+  return fetchJSON<{ success: boolean }>(`/api/transactions/${id}/splits`, jsonBody("PUT", { splits }));
+}
+
+export function sendToWallet(id: number, walletId: number) {
+  return fetchJSON<{ success: boolean }>(`/api/transactions/${id}/wallet`, jsonBody("PUT", { walletId }));
+}
+
+export function takeBackFromWallet(id: number) {
+  return fetchJSON<{ success: boolean }>(`/api/transactions/${id}/wallet`, { method: "DELETE" });
+}
+
+export function listManualMatches() {
+  return fetchJSON<ManualMatch[]>("/api/accounts/matches");
+}
+
+export function resolveManualMatch(manualId: number, bankId: number, action: "merge" | "dismiss") {
+  return fetchJSON<{ success: boolean }>("/api/accounts/matches", jsonBody("POST", { manualId, bankId, action }));
+}
+
+/** The server's reason code for a rejected change, for a translated message. */
+export function errorCode(err: unknown): string | null {
+  if (!(err instanceof Error)) return null;
+  try {
+    const { code } = JSON.parse(err.message) as { code?: unknown };
+    return typeof code === "string" ? code : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface DeleteTransactionsResult {
@@ -883,6 +983,8 @@ export function startSync(
 
       const decoder = new TextDecoder();
       let buffer = "";
+      // Outside the loop: an event's name and data can arrive in two chunks.
+      let currentEvent = "";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -892,7 +994,6 @@ export function startSync(
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
 
-        let currentEvent = "";
         for (const line of lines) {
           if (line.startsWith("event: ")) {
             currentEvent = line.slice(7).trim();
@@ -917,6 +1018,18 @@ export function startSync(
   })();
 
   return { cancel: () => controller.abort() };
+}
+
+export function listSyncPreviews() {
+  return fetchJSON<SyncPreviewSummary[]>("/api/sync/preview");
+}
+
+/** Null when this login has no sync to show. Answers when something newer than `after` is there, or after a few seconds. */
+export async function getSyncPreview(credentialId: number, after: number, signal: AbortSignal): Promise<SyncPreview | null> {
+  const res = await fetch(`${BASE}/api/sync/preview/${credentialId}?after=${after}`, withWorkspaceHeader({ signal, cache: "no-store" }));
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Preview failed (${res.status})`);
+  return res.json();
 }
 
 // Placeholder for last sync info

@@ -104,7 +104,7 @@ export function getLastSyncRun(
         .get(workspaceId, provider)
     : db
         .prepare(
-          `SELECT * FROM sync_runs WHERE workspace_id = ? ORDER BY started_at DESC LIMIT 1`
+          `SELECT * FROM sync_runs WHERE workspace_id = ? AND provider != 'manual' ORDER BY started_at DESC LIMIT 1`
         )
         .get(workspaceId);
 

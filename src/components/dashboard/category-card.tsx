@@ -21,6 +21,8 @@ import {
   HelpCircle,
   Pencil,
   Coffee,
+  CornerDownRight,
+  Dumbbell,
   PawPrint,
   Gift,
   Baby,
@@ -53,6 +55,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   sparkles: Sparkles,
   "circle-dot": CircleDot,
   coffee: Coffee,
+  dumbbell: Dumbbell,
   "paw-print": PawPrint,
   gift: Gift,
   baby: Baby,
@@ -73,7 +76,9 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
   const Icon = ICON_MAP[data.categoryIcon ?? "circle-dot"] ?? CircleDot;
   const percent = Math.min(999, Math.round(data.percentSpent));
   const vsLast = data.vsLastMonth;
-  const isTracking = data.budgetMode === "tracking";
+  // A parent whose subcategories have budgets shows their sum, whatever its own mode.
+  const isTracking = data.budgetMode === "tracking" && !(data.budgetSource === "rollup" && data.budget > 0);
+  const carried = data.budget > 0 ? data.carriedOver : null;
   const categoryName = translateCategoryName(data.categoryName, tCat);
   const parentName = data.parentName ? translateCategoryName(data.parentName, tCat) : null;
   return (
@@ -88,7 +93,7 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
           onClick?.();
         }
       }}
-      className="group w-full cursor-pointer rounded-2xl border border-border bg-card p-5 text-start transition-colors duration-200 ease-out hover:border-[#D6C9AC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+      className="group w-full cursor-pointer rounded-2xl border border-border bg-card p-5 text-start transition-colors duration-200 ease-out hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <div
@@ -100,8 +105,7 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
           <div className="min-w-0 flex-1">
             {parentName && (
               <div
-                className="text-[10px] font-bold uppercase tracking-[0.08em]"
-                style={{ color: shade(data.categoryColor) }}
+                className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
               >
                 {parentName}
               </div>
@@ -125,8 +129,8 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
                   className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums"
                   style={{
                     backgroundColor:
-                      "color-mix(in oklch, var(--status-heads-up) 18%, transparent)",
-                    color: "var(--status-heads-up)",
+                      "color-mix(in oklab, var(--status-heads-up) 18%, transparent)",
+                    color: "var(--status-heads-up-ink)",
                   }}
                   title={t("needsReviewTooltip", { count: data.needsReviewCount })}
                 >
@@ -187,7 +191,8 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
             <BudgetEditPopover
               categoryId={data.categoryId}
               categoryName={categoryName}
-              amount={data.budget}
+              amount={data.budgetSource === "rollup" ? null : data.baseBudget}
+              rollup={data.budgetSource === "rollup"}
               align="start"
               trigger={
                 <button
@@ -230,6 +235,17 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
           )}
         </div>
       </div>
+
+      {!isTracking && carried != null && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          <CornerDownRight className="size-3.5 shrink-0 rtl:-scale-x-100" aria-hidden />
+          {Math.abs(carried) < 0.5
+            ? t("carriedNone")
+            : t(carried > 0 ? "carriedPlus" : "carriedMinus", {
+                amount: formatCurrency(Math.abs(carried), "ILS", locale),
+              })}
+        </div>
+      )}
 
       {!isTracking && (
         <div className="mt-4 flex items-center justify-between gap-2 text-xs">
@@ -310,7 +326,7 @@ function ProgressDonut({
   const visualPercent = Math.min(100, percent);
   const dash = (visualPercent / 100) * circumference;
   const strokeColor =
-    status === "over" ? "var(--status-over)" : shade(color);
+    status === "over" ? "var(--status-over)" : color;
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
@@ -349,12 +365,13 @@ function StatusPill({ status }: { status: BudgetStatus }) {
     over: { label: t("statusOver"), color: "var(--status-over)" },
   };
   const m = meta[status];
+  const ink = status === "heads-up" ? "var(--status-heads-up-ink)" : m.color;
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums"
       style={{
-        backgroundColor: `color-mix(in oklch, ${m.color} 18%, transparent)`,
-        color: m.color,
+        backgroundColor: `color-mix(in oklab, ${m.color} 18%, transparent)`,
+        color: ink,
       }}
     >
       <span
@@ -391,10 +408,9 @@ function tint(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
+// Keeps the hue vivid: orange darkened the usual way turns brown.
 function shade(hex: string): string {
-  const { r, g, b } = parseHex(hex);
-  const factor = 0.78;
-  return `rgb(${Math.round(r * factor)}, ${Math.round(g * factor)}, ${Math.round(b * factor)})`;
+  return `oklch(from ${hex} calc(l * 0.9) calc(c * 1.15) h)`;
 }
 
 function parseHex(hex: string): { r: number; g: number; b: number } {

@@ -2,22 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Wallet } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   BANK_PROVIDERS,
+  CONNECTABLE_PROVIDERS,
+  MANUAL_PROVIDER,
   type BankKind,
   type BankProviderInfo,
 } from "@/lib/types";
 import {
   listIntegrations,
+  listManualAccounts,
   saveBankCredentials,
   testBankConnection,
   getIntegrationCredentials,
   deleteIntegration,
 } from "@/lib/api";
+import { ManualAccountDialog } from "@/components/manual/manual-account-dialog";
 import { ProviderBadge } from "./provider-badge";
 import { TwoFactorSection } from "./two-factor-section";
 import { ShowBrowserSection } from "./show-browser-section";
@@ -50,6 +55,14 @@ export function BankStep({ onComplete }: BankStepProps) {
     null
   );
   const [sub, setSub] = useState<Sub | null>(null);
+  const [editingWalletId, setEditingWalletId] = useState<number | null>(null);
+
+  const [addingWallet, setAddingWallet] = useState(false);
+  const wallet = useQuery({
+    queryKey: ["accounts"],
+    queryFn: listManualAccounts,
+    enabled: editingWalletId != null,
+  }).data?.find((a) => a.id === editingWalletId);
 
   const { data: integrations = [], isPending, refetch } = useQuery({
     queryKey: ["integrations"],
@@ -67,7 +80,7 @@ export function BankStep({ onComplete }: BankStepProps) {
     ? (BANK_PROVIDERS.find((p) => p.id === selectedId) ?? null)
     : null;
 
-  const filteredProviders = BANK_PROVIDERS.filter((p) => {
+  const filteredProviders = CONNECTABLE_PROVIDERS.filter((p) => {
     if (filter !== "all" && p.kind !== filter) return false;
     if (
       search &&
@@ -101,6 +114,10 @@ export function BankStep({ onComplete }: BankStepProps) {
   function handleEditCredential(credentialId: number) {
     const integ = integrations.find((i) => i.id === credentialId);
     if (!integ) return;
+    if (integ.provider === MANUAL_PROVIDER) {
+      setEditingWalletId(credentialId);
+      return;
+    }
     setSelectedId(integ.provider);
     setEditingCredentialId(credentialId);
     setSub("form");
@@ -158,7 +175,7 @@ export function BankStep({ onComplete }: BankStepProps) {
 
             <PickerCard
               providers={filteredProviders}
-              total={BANK_PROVIDERS.length}
+              total={CONNECTABLE_PROVIDERS.length}
               connectedIds={connectedIds}
               filter={filter}
               onFilter={setFilter}
@@ -166,6 +183,22 @@ export function BankStep({ onComplete }: BankStepProps) {
               onSearch={setSearch}
               onPick={handlePick}
             />
+
+            <button
+              type="button"
+              onClick={() => setAddingWallet(true)}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-start transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-primary/12 text-primary">
+                <Wallet className="size-4.5" aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold tracking-tight">Start without a bank</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Add a cash wallet or an account you keep yourself. You can connect a bank later.
+                </span>
+              </span>
+            </button>
 
             <p className="text-xs italic text-muted-foreground">
               Don&apos;t see your bank?{" "}
@@ -268,7 +301,7 @@ export function BankStep({ onComplete }: BankStepProps) {
                           {integ.label}
                         </div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground">
-                          {info.name}
+                          {info.manual ? info.blurb : info.name}
                         </div>
                       </div>
                       <span className="rounded-full bg-primary/15 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-primary">
@@ -308,10 +341,30 @@ export function BankStep({ onComplete }: BankStepProps) {
           </div>
         )}
 
+      <ManualAccountDialog
+        open={addingWallet}
+        onClose={() => setAddingWallet(false)}
+        onCreated={() => {
+          refetch();
+          setSub("ready");
+        }}
+      />
+      <ManualAccountDialog
+        open={wallet != null}
+        account={wallet}
+        onClose={() => {
+          setEditingWalletId(null);
+          refetch().then((r) => {
+            if (r.data?.length === 0) setSub("pick");
+          });
+        }}
+      />
+
       <div className="mt-2 flex w-full items-center justify-between text-[10px] text-muted-foreground/80">
         <span>🔐 AES-256-GCM · stored locally</span>
         <span>
-          {integrations.length} of {BANK_PROVIDERS.length} providers connected
+          {integrations.filter((i) => i.provider !== MANUAL_PROVIDER).length} of {CONNECTABLE_PROVIDERS.length}{" "}
+          providers connected
         </span>
       </div>
     </div>
@@ -412,8 +465,8 @@ function PickerCard({
 function KindTag({ kind }: { kind: BankKind }) {
   const cls =
     kind === "bank"
-      ? "bg-[color-mix(in_oklch,var(--primary)_12%,transparent)] text-[color-mix(in_oklch,var(--primary)_70%,black)]"
-      : "bg-[color-mix(in_oklch,var(--status-heads-up)_18%,transparent)] text-[color-mix(in_oklch,var(--status-heads-up)_60%,black)]";
+      ? "bg-[color-mix(in_oklab,var(--primary)_12%,transparent)] text-[color-mix(in_oklab,var(--primary)_70%,black)]"
+      : "bg-[color-mix(in_oklab,var(--status-heads-up)_18%,transparent)] text-[color-mix(in_oklab,var(--status-heads-up)_60%,black)]";
   return (
     <span
       className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${cls}`}
@@ -630,7 +683,7 @@ function CredentialForm({
             />
           </div>
           {paused ? (
-            <div className="rounded-md bg-[color-mix(in_oklch,var(--status-heads-up)_12%,transparent)] px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            <div className="rounded-md bg-[color-mix(in_oklab,var(--status-heads-up)_12%,transparent)] px-3 py-2 text-xs leading-relaxed text-muted-foreground">
               <span className="font-medium text-foreground">
                 {tBank("pausedTitle", { name: info.name })}.
               </span>{" "}

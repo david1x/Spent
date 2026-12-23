@@ -189,10 +189,10 @@ function SheetBody({
 function PausedNotice({ info }: { info: BankProviderInfo }) {
   const t = useTranslations("settings.bank");
   return (
-    <div className="rounded-xl border border-[color-mix(in_oklch,var(--status-heads-up)_35%,transparent)] bg-[color-mix(in_oklch,var(--status-heads-up)_10%,transparent)] p-4">
+    <div className="rounded-xl border border-[color-mix(in_oklab,var(--status-heads-up)_35%,transparent)] bg-[color-mix(in_oklab,var(--status-heads-up)_10%,transparent)] p-4">
       <div className="flex items-start gap-3">
         <PauseCircle
-          className="mt-0.5 size-4 shrink-0 text-[color-mix(in_oklch,var(--status-heads-up)_70%,var(--foreground))]"
+          className="mt-0.5 size-4 shrink-0 text-[var(--status-heads-up-ink)]"
           aria-hidden="true"
         />
         <div className="min-w-0 space-y-1.5">

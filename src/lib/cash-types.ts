@@ -15,8 +15,42 @@ export interface CashAccount {
   balanceIls: number;
   /** A deposit or savings plan: shown, not counted as money to spend. */
   savings: boolean;
-  /** When the bank last reported it (UTC, SQLite format). */
+  /** When the bank last reported it (UTC, SQLite format). Now, for an account kept by hand. */
   updatedAt: string;
+  /** Kept by hand (a cash wallet). */
+  manual: boolean;
+  /** Typed in by the user, for a bank that doesn't report one. */
+  byUser: boolean;
+  /** Reported more than a few days ago. */
+  stale: boolean;
+}
+
+/**
+ * What the user really has left: money in every account, less card purchases
+ * already made that the bank hasn't been charged for yet. It reads as
+ * `carriedIn + income - spent + other = left`.
+ */
+export interface CashLeft {
+  /** Off: only this period's income less its spending. */
+  carryOver: boolean;
+  left: number;
+  /** What earlier periods left behind. */
+  carriedIn: number;
+  /** This period's totals, the same ones the rest of the app shows. */
+  income: number;
+  spent: number;
+  /** Money that moved without counting: transfers out, excluded rows, pending charges. */
+  other: number;
+  /** Card purchases waiting to be charged, as a positive number. */
+  cardsDue: number;
+  periodStart: string;
+}
+
+/** A connected bank with no balance: it can't be part of what's left. */
+export interface AccountWithoutBalance {
+  credentialId: number;
+  provider: string;
+  label: string | null;
 }
 
 export type CashEventKind = "card_bill" | "bill" | "income";
@@ -42,8 +76,11 @@ export interface CashStatus {
   /** Every account but savings, in shekels. */
   available: number;
   savings: number;
-  /** The oldest balance among the accounts (UTC, SQLite format). */
+  /** The oldest bank balance (UTC, SQLite format). Null when every account is kept by hand. */
   asOf: string | null;
+  /** Null when no account has a balance. */
+  left: CashLeft | null;
+  withoutBalance: AccountWithoutBalance[];
   today: string;
   periodEnd: string;
   /** Tomorrow through the period's last day, oldest first, after anything late. */

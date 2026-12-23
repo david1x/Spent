@@ -180,7 +180,7 @@ function AIForm({ settings }: { settings: AppSettings }) {
                 onValueChange={(v) => v && setOllamaModel(v)}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue>{(v: string) => v}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {RECOMMENDED_OLLAMA_MODELS.map((m) => (

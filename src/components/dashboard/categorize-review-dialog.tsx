@@ -95,7 +95,7 @@ export function CategorizeReviewDialog({
           name,
           count,
           color:
-            existingCategories.find((c) => c.name === name)?.color ?? "#B1AA9C",
+            existingCategories.find((c) => c.name === name)?.color ?? "#9AA4B2",
         }))
         .sort((a, b) => b.count - a.count),
     [preview.existingCategoryUsage, existingCategories]

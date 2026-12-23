@@ -15,7 +15,7 @@ import {
   toggleCategoryFilterSelection,
 } from "@/lib/transaction-filters";
 import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
-import { BANK_PROVIDERS } from "@/lib/types";
+import { BANK_PROVIDERS, UNCATEGORIZED_ID } from "@/lib/types";
 import type { Category, Integration, TransactionListAggregates } from "@/lib/types";
 import type { TransactionKindFilter } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -128,16 +128,19 @@ export function TransactionsToolbar({
       (c.parentId == null ||
         !isCategoryFilterChecked(c.parentId, categoryFilter, categories))
   );
+  const uncategorizedPicked = categoryFilter.includes(UNCATEGORIZED_ID);
   const categorySelectedLabel =
     categoryFilter.length === 0
       ? null
-      : topSelectedCategories.length === 1
+      : categoryFilter.length === 1 && uncategorizedPicked
+        ? t("rowUncategorized")
+      : topSelectedCategories.length === 1 && !uncategorizedPicked
         ? translateCategoryName(topSelectedCategories[0]!.name, tCat)
         : t("filterCategoriesCount", {
-            count: Math.max(topSelectedCategories.length, 1),
+            count: Math.max(topSelectedCategories.length + (uncategorizedPicked ? 1 : 0), 1),
           });
   const singleCategory =
-    topSelectedCategories.length === 1 ? topSelectedCategories[0] : null;
+    topSelectedCategories.length === 1 && !uncategorizedPicked ? topSelectedCategories[0] : null;
 
   const allCategoryIds = [
     ...new Set(
@@ -308,6 +311,21 @@ export function TransactionsToolbar({
         onSelectAll={() => onCategoryFilterChange(allCategoryIds)}
         onClear={() => onCategoryFilterChange([])}
       >
+        <MultiFilterOption
+          selected={uncategorizedPicked}
+          onToggle={() =>
+            onCategoryFilterChange(
+              uncategorizedPicked
+                ? categoryFilter.filter((id) => id !== UNCATEGORIZED_ID)
+                : [...categoryFilter, UNCATEGORIZED_ID]
+            )
+          }
+        >
+          <div className="flex items-center gap-2">
+            <span className="size-2 shrink-0 rounded-full border border-dashed border-muted-foreground" />
+            {t("rowUncategorized")}
+          </div>
+        </MultiFilterOption>
         {renderCategoryOptions(null, 0)}
       </TransactionMultiFilter>
 

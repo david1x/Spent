@@ -11,6 +11,8 @@ import fs from "fs";
 import path from "path";
 import puppeteer from "puppeteer";
 import { DATA_DIR } from "../lib/data-dir";
+import { addPreviewStep } from "../sync/preview";
+import { instrument } from "./instrument";
 
 export const PROVIDER_MAP: Record<string, CompanyTypes> = {
   isracard: CompanyTypes.isracard,
@@ -99,6 +101,24 @@ function classifyError(error: unknown): {
     };
   }
 
+  // ./resilient-page.ts looked everywhere it could. One more try, since a
+  // half-loaded page looks the same.
+  if (/^Couldn't find the .* on the bank's page/.test(msg)) {
+    return {
+      retryable: true,
+      friendly: `${msg} The bank may have changed its site, or be showing a message first. Look at the last picture of the sync to see what was there.`,
+    };
+  }
+
+  // A step after the login (menus, tables). Never guessed at, so it stops here.
+  if (/Waiting for selector|failed to find element/i.test(msg)) {
+    return {
+      retryable: true,
+      friendly:
+        "Something Spent needs wasn't on the bank's page. The bank may have changed its site, or be showing a message first. Look at the last picture of the sync to see what was there.",
+    };
+  }
+
   if (/net::ERR_/i.test(msg) || /ECONNRESET|ECONNREFUSED|ETIMEDOUT/i.test(msg)) {
     return {
       retryable: true,
@@ -166,9 +186,9 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   TWO_FACTOR_RETRIEVER_MISSING:
     "This account is asking for 2FA. For most banks, turn on 'This account requires 2FA' in the bank's settings so Spent shows the browser and you can solve it manually. For One Zero, make sure the phone number is set on the account.",
   GENERIC:
-    "The scraper failed unexpectedly. Run with 'Show browser during sync' enabled to see what's happening.",
+    "The sync stopped unexpectedly. Look at the last picture of the sync to see where, or sync again and watch it live.",
   GENERAL_ERROR:
-    "The scraper failed unexpectedly. Run with 'Show browser during sync' enabled to see what's happening.",
+    "The sync stopped unexpectedly. Look at the last picture of the sync to see where, or sync again and watch it live.",
 };
 
 /**
@@ -239,6 +259,8 @@ async function runScrape(
   } else {
     scraper = createScraper(options);
   }
+
+  instrument(scraper, credentials, extra.credentialId);
 
   // credentials shape varies by provider; the library accepts different types per bank
   const result = await scraper.scrape(
@@ -385,6 +407,7 @@ export async function scrapeBank(
       );
       const { retryable } = classifyError(error);
       if (!retryable || attempt === MAX_ATTEMPTS) break;
+      addPreviewStep(options.credentialId, "retry");
       const backoffMs = 2000 * attempt;
       console.log(`[scraper] retryable error, waiting ${backoffMs}ms`);
       await new Promise((r) => setTimeout(r, backoffMs));

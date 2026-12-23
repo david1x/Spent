@@ -8,6 +8,7 @@ import {
   setTransactionNeedsReview,
   updateTransactionCategory,
 } from "../db/queries/transactions";
+import { reconcileWithdrawals } from "./withdrawals";
 import { recordMerchantCategory, sameMerchantTransactionIds } from "./merchant-memory";
 
 /**
@@ -28,6 +29,8 @@ export function applyCategoryChange(
   const before = getTransactionContext(workspaceId, transactionId);
   if (!before) return { found: false, applied: 0, sameMerchantCount: 0 };
   updateTransactionCategory(workspaceId, transactionId, categoryId, "user");
+  // One category for the whole amount replaces a split.
+  getDb().prepare("DELETE FROM transaction_splits WHERE transaction_id = ?").run(transactionId);
   setTransactionNeedsReview(workspaceId, transactionId, false);
 
   // The user's choice, so it wins over AI categories and clears review flags.
@@ -53,6 +56,9 @@ export function applyCategoryChange(
       }
     }
   }
+
+  // Marking something as a cash withdrawal sends it to the wallet.
+  reconcileWithdrawals(workspaceId);
 
   return {
     found: true,

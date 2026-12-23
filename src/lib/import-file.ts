@@ -432,6 +432,33 @@ export function guessMapping(table: Table, fixedHeaderRow?: number): ColumnMappi
   return mapping;
 }
 
+/** A mapping the user already confirmed, with the header row it was for. */
+export interface ImportLayout {
+  header: string[];
+  mapping: ColumnMapping;
+}
+
+const headerCells = (row: Cell[] | undefined): string[] => {
+  const cells = (row ?? []).map(text);
+  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
+  return cells;
+};
+
+export function layoutOf(table: Table, mapping: ColumnMapping): ImportLayout {
+  return { header: headerCells(table[mapping.headerRow]), mapping };
+}
+
+/**
+ * Last time's mapping, when this file has the same column names in the same
+ * order (the header itself may sit on another line). Null for any other file.
+ */
+export function reuseLayout(table: Table, layout: ImportLayout | null): ColumnMapping | null {
+  if (!layout || !Array.isArray(layout.header) || layout.header.length < 2 || !layout.mapping) return null;
+  const wanted = JSON.stringify(layout.header);
+  const headerRow = table.slice(0, 30).findIndex((row) => JSON.stringify(headerCells(row)) === wanted);
+  return headerRow < 0 ? null : { ...layout.mapping, headerRow };
+}
+
 export function dataRows(table: Table, headerRow: number): Cell[][] {
   return table.slice(headerRow + 1).filter((r) => r.some((c) => text(c) !== ""));
 }

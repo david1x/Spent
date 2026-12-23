@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { importTransactionsFile } from "@/lib/api";
+import { getImportLayout, importTransactionsFile } from "@/lib/api";
 import {
   FileReadError,
   applyMapping,
@@ -30,7 +30,9 @@ import {
   guessMapping,
   hasHebrew,
   headerLabels,
+  layoutOf,
   readTable,
+  reuseLayout,
   type ColumnMapping,
   type Table,
 } from "@/lib/import-file";
@@ -79,6 +81,7 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
   const [fileName, setFileName] = useState<string | null>(null);
   const [table, setTable] = useState<Table | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [remembered, setRemembered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -90,8 +93,11 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
     try {
       const next = await readTable(file);
       if (next.length < 2) throw new FileReadError(t("errorNoRows"));
+      const saved = await getImportLayout(credentialId).catch(() => null);
+      const reused = reuseLayout(next, saved?.layout ?? null);
       setTable(next);
-      setMapping(guessMapping(next));
+      setMapping(reused ?? guessMapping(next));
+      setRemembered(reused !== null);
       setFileName(file.name);
     } catch (err) {
       setError(err instanceof FileReadError ? err.message : t("errorUnreadable"));
@@ -106,11 +112,11 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
   );
 
   const runImport = async () => {
-    if (!preview || preview.rows.length === 0) return;
+    if (!table || !mapping || !preview || preview.rows.length === 0) return;
     setImporting(true);
     setError(null);
     try {
-      const res = await importTransactionsFile(credentialId, preview.rows, preview.balance);
+      const res = await importTransactionsFile(credentialId, preview.rows, preview.balance, layoutOf(table, mapping));
       setResult({ ...res, skipped: res.skipped + preview.skipped });
       // Totals, lists, insights and bank health all read the new rows.
       void queryClient.invalidateQueries();
@@ -163,8 +169,25 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
           </button>
         </div>
 
-        <MappingFields table={table} mapping={mapping} onChange={setMapping} />
-        <PreviewTable preview={preview} />
+        {remembered ? (
+          <>
+            <PreviewTable preview={preview} />
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-primary/[0.07] px-3.5 py-3 text-sm">
+              <span className="flex items-center gap-2">
+                <CircleCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                {t("remembered")}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => setRemembered(false)}>
+                {t("rememberedChange")}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <MappingFields table={table} mapping={mapping} onChange={setMapping} />
+            <PreviewTable preview={preview} />
+          </>
+        )}
         {error ? <ErrorNote message={error} /> : null}
       </div>
 
@@ -576,7 +599,7 @@ function DoneStep({ result, onClose }: { result: ImportResult; onClose: () => vo
   return (
     <>
       <div className="flex flex-col items-center gap-3 px-6 pt-2 pb-8 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-[color-mix(in_oklch,var(--status-on-track)_16%,transparent)]">
+        <span className="flex size-12 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--status-on-track)_16%,transparent)]">
           <CircleCheck className="size-6 text-[var(--status-on-track)]" aria-hidden="true" />
         </span>
         <p className="text-lg font-semibold tracking-tight">{t("doneAdded", { count: result.added })}</p>

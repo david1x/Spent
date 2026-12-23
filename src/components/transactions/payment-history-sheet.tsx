@@ -216,7 +216,7 @@ function InstallmentSection({
         </div>
 
         {plan.refund ? (
-          <p className="mt-3 rounded-lg bg-[color-mix(in_oklch,var(--status-on-track)_14%,var(--card))] px-3 py-2 text-[12.5px] text-[color-mix(in_oklch,var(--status-on-track)_45%,var(--foreground))]">
+          <p className="mt-3 rounded-lg bg-[color-mix(in_oklab,var(--status-on-track)_14%,var(--card))] px-3 py-2 text-[12.5px] text-[color-mix(in_oklab,var(--status-on-track)_45%,var(--foreground))]">
             {t("historyRefunded", { date: shortDate(plan.refund.date, locale, true), amount: money(plan.refund.amount) })}
           </p>
         ) : null}

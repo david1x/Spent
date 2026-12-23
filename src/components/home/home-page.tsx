@@ -21,6 +21,8 @@ import { CardError, CardSkeleton } from "./card-shell";
 import type { HomePayload, HomeSection } from "@/lib/types";
 import { TopInsightCard } from "./top-insight-card";
 import { CashCard } from "./cash-card";
+import { LeftCard } from "./left-card";
+import { ManualMatchesCard } from "@/components/manual/matches-card";
 import { useAmountsHidden } from "@/components/layout/amounts-toggle";
 
 type CardSection = Exclude<HomeSection, "topMerchants">;
@@ -75,7 +77,9 @@ export function HomePage() {
         />
         <AINotConnectedBanner className="mb-4 md:mb-5 lg:mb-6" />
         <CategoryRequestsCard className="mb-4 md:mb-5 lg:mb-6" />
+        <ManualMatchesCard className="mb-4 md:mb-5 lg:mb-6" />
         <div className="flex flex-col gap-4 md:gap-5 lg:gap-6">
+          <LeftCard />
           <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]`}>
             {section("thisMonth")}
             {section("cashFlow")}

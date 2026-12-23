@@ -17,7 +17,7 @@ import type { TransactionListAggregates } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 
 export const INCOME_INK =
-  "color-mix(in oklch, var(--status-on-track) 70%, var(--foreground))";
+  "color-mix(in oklab, var(--status-on-track) 70%, var(--foreground))";
 
 interface SummaryStripProps {
   aggregates?: TransactionListAggregates;
@@ -99,8 +99,8 @@ export function SummaryStrip({
 const PILL_CLASS =
   "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium outline-none transition-colors hover:brightness-[0.97] focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-70";
 const PILL_STYLE = {
-  backgroundColor: "color-mix(in oklch, var(--status-heads-up) 18%, var(--card))",
-  color: "color-mix(in oklch, var(--status-heads-up) 55%, var(--foreground))",
+  backgroundColor: "color-mix(in oklab, var(--status-heads-up) 18%, var(--card))",
+  color: "var(--status-heads-up-ink)",
 };
 
 /**

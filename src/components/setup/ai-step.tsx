@@ -33,9 +33,9 @@ interface PullState {
 }
 
 const TINTS = {
-  claude: { bg: "#fad6c0", mid: "#e89968", ink: "#7a4222" },
-  ollama: { bg: "#dbedd1", mid: "#a8d18d", ink: "#3e5a2e" },
-  none: { bg: "#e6dfd1", mid: "#a89978", ink: "#5b5240" },
+  claude: { bg: "#ffe0d6", mid: "#f08a5d", ink: "#a8371a" },
+  ollama: { bg: "#d2f1e8", mid: "#5cc4a5", ink: "#0f5e4b" },
+  none: { bg: "#e4e8ee", mid: "#94a1b3", ink: "#465264" },
 } as const;
 
 interface ProviderMeta {
@@ -257,7 +257,7 @@ function ProviderRow({
       style={{
         borderColor: selected ? tint.mid : "var(--border)",
         background: selected
-          ? `color-mix(in oklch, ${tint.bg} 35%, var(--card))`
+          ? `color-mix(in oklab, ${tint.bg} 35%, var(--card))`
           : undefined,
         borderWidth: 1.5,
       }}
@@ -382,13 +382,13 @@ function OllamaConfig({
             reachable === false
               ? "rgba(232, 153, 104, 0.18)"
               : "rgba(168, 209, 141, 0.22)",
-          color: reachable === false ? "#9a4a26" : "#3e5a2e",
+          color: reachable === false ? "var(--status-over)" : "var(--primary)",
         }}
       >
         <span
           className="h-1.5 w-1.5 rounded-full"
           style={{
-            background: reachable === false ? "#c97b5c" : "#6b8c70",
+            background: reachable === false ? "var(--status-over)" : "var(--primary)",
           }}
         />
         {reachable === false ? (
@@ -534,7 +534,7 @@ function OllamaPullCTA({
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <motion.div
             className="h-full"
-            style={{ background: "#a8d18d" }}
+            style={{ background: "var(--primary)" }}
             animate={{ width: `${percent}%` }}
             transition={{ duration: 0.3 }}
           />

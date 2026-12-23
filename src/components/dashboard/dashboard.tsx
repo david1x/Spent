@@ -181,6 +181,7 @@ export function Dashboard() {
         <div className="grid gap-6 min-[1400px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <SpendingSunburst
             categories={summary?.categoriesWithData ?? []}
+            periodTotal={summary?.periodTotal ?? 0}
             loading={summaryQuery.isLoading}
             from={from}
             to={to}

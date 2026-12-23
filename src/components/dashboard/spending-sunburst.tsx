@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BudgetDetailSheet } from "./budget-detail-sheet";
 import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
-import type { CategoryWithData } from "@/lib/types";
+import { UNCATEGORIZED_ID, type CategoryWithData } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 
 const SIZE = 320;
@@ -17,6 +18,8 @@ const GAP_PX = 3;
 const CORNER = 4;
 const FOLD_SHARE = 0.02;
 const OTHER_KEY = "other";
+/** Spending with no category yet, so the chart adds up to the headline total. */
+const UNCATEGORIZED_KEY = "uncategorized";
 
 interface Arc {
   key: string;
@@ -41,6 +44,8 @@ interface Group {
 
 interface SpendingSunburstProps {
   categories: CategoryWithData[];
+  /** Everything spent in the period, categorized or not. */
+  periodTotal: number;
   loading: boolean;
   from: string;
   to: string;
@@ -75,20 +80,20 @@ function sectorPath(a0: number, a1: number, r0: number, r1: number): string {
   ].join(" ");
 }
 
-/** Parent arcs read as a deeper (light) or paler (dark) take on the leaf hue. */
-function deepen(color: string): string {
-  return `color-mix(in oklch, ${color} 78%, var(--foreground))`;
-}
-
 function buildGroups(
   categories: CategoryWithData[],
+  periodTotal: number,
+  uncategorizedLabel: string,
   otherLabel: string,
   moreIn: (name: string) => string
 ): { groups: Group[]; total: number } {
   const parents = categories.filter((c) => c.isParent);
   const parentIds = new Set(parents.map((p) => p.categoryId));
   const leaves = categories.filter((c) => !c.isParent && c.spent > 0);
-  const total = leaves.reduce((s, c) => s + c.spent, 0);
+  const categorized = leaves.reduce((s, c) => s + c.spent, 0);
+  // Under a shekel is rounding, not a missing category.
+  const uncategorized = periodTotal - categorized >= 1 ? periodTotal - categorized : 0;
+  const total = categorized + uncategorized;
   if (total <= 0) return { groups: [], total: 0 };
 
   const raw: Group[] = [];
@@ -180,8 +185,20 @@ function buildGroups(
       ],
     });
   }
+  if (uncategorized > 0) {
+    const color = "color-mix(in oklab, var(--muted-foreground) 35%, var(--card))";
+    kept.push({
+      key: UNCATEGORIZED_KEY,
+      name: uncategorizedLabel,
+      amount: uncategorized,
+      color,
+      categoryId: null,
+      leaves: [{ key: `${UNCATEGORIZED_KEY}-leaf`, name: uncategorizedLabel, amount: uncategorized, color, categoryId: null }],
+    });
+  }
   return { groups: kept, total };
 }
+
 
 function layoutArcs(groups: Group[], total: number): Arc[] {
   const arcs: Arc[] = [];
@@ -199,7 +216,7 @@ function layoutArcs(groups: Group[], total: number): Arc[] {
       ring: "inner",
       name: g.name,
       amount: g.amount,
-      color: g.key === OTHER_KEY ? g.color : deepen(g.color),
+      color: g.color,
       categoryId: g.categoryId,
       a0: g0 + innerPad / 2,
       a1: g1 - innerPad / 2,
@@ -215,7 +232,7 @@ function layoutArcs(groups: Group[], total: number): Arc[] {
         ring: "outer",
         name: l.name,
         amount: l.amount,
-        color: g.key === OTHER_KEY ? "color-mix(in oklch, var(--muted-foreground) 55%, var(--card))" : l.color,
+        color: g.key === OTHER_KEY ? "color-mix(in oklab, var(--muted-foreground) 55%, var(--card))" : l.color,
         categoryId: l.categoryId,
         a0: l0 + outerPad / 2,
         a1: l1 - outerPad / 2,
@@ -233,12 +250,14 @@ function pctLabel(share: number): string {
 
 export function SpendingSunburst({
   categories,
+  periodTotal,
   loading,
   from,
   to,
 }: SpendingSunburstProps) {
   const t = useTranslations("dashboard");
   const locale = useLocale() as Locale;
+  const router = useRouter();
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -250,10 +269,12 @@ export function SpendingSunburst({
           ...c,
           categoryName: translateCategoryName(c.categoryName, tCat),
         })),
+        periodTotal,
+        t("uncategorized"),
         t("sunburstOther"),
         (name) => t("sunburstMoreIn", { name })
       ),
-    [categories, t, tCat]
+    [categories, periodTotal, t, tCat]
   );
   const arcs = useMemo(() => layoutArcs(groups, total), [groups, total]);
 
@@ -277,9 +298,13 @@ export function SpendingSunburst({
       .join(", "),
   });
 
-  const open = (arc: Arc) => {
-    if (arc.categoryId != null) setSelectedId(arc.categoryId);
+  const canOpen = (item: { categoryId: number | null }, groupKey: string) =>
+    item.categoryId != null || groupKey === UNCATEGORIZED_KEY;
+  const openItem = (item: { categoryId: number | null }, groupKey: string) => {
+    if (item.categoryId != null) setSelectedId(item.categoryId);
+    else if (groupKey === UNCATEGORIZED_KEY) router.push(`/transactions?category=${UNCATEGORIZED_ID}&segment=spending&from=${from}&to=${to}`);
   };
+  const open = (arc: Arc) => openItem(arc, arc.groupKey);
 
   const onArcKey = (e: KeyboardEvent<SVGPathElement>, arc: Arc) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -352,7 +377,7 @@ export function SpendingSunburst({
                 {arcs.map((arc) => {
                   const lit = isLit(arc);
                   const grow = active?.key === arc.key;
-                  const clickable = arc.categoryId != null;
+                  const clickable = canOpen(arc, arc.groupKey);
                   return (
                     <path
                       key={arc.key}
@@ -422,8 +447,8 @@ export function SpendingSunburst({
           <ul className="space-y-1" onMouseLeave={() => setActiveKey(null)}>
             {groups.map((g) => {
               const lit = !active || active.groupKey === g.key;
-              const swatch = g.key === OTHER_KEY ? g.color : deepen(g.color);
-              const clickable = g.categoryId != null;
+              const swatch = g.color;
+              const clickable = canOpen(g, g.key);
               return (
                 <li key={g.key}>
                   <button
@@ -432,9 +457,7 @@ export function SpendingSunburst({
                     onMouseEnter={() => setActiveKey(g.key)}
                     onFocus={() => setActiveKey(g.key)}
                     onBlur={() => setActiveKey(null)}
-                    onClick={() =>
-                      g.categoryId != null && setSelectedId(g.categoryId)
-                    }
+                    onClick={() => openItem(g, g.key)}
                     className={`group w-full rounded-xl px-3 py-2.5 text-start transition-[opacity,background-color] duration-200 motion-reduce:transition-none hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default enabled:cursor-pointer ${
                       lit ? "opacity-100" : "opacity-45"
                     }`}

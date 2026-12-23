@@ -6,7 +6,7 @@ import {
   getSpreadTransactionsCovering,
 } from "@/server/db/queries/transactions";
 import { getAllCategories } from "@/server/db/queries/categories";
-import { getAllBudgets, getAutoBudgetAverage } from "@/server/db/queries/budgets";
+import { getAllBudgets, getAutoBudgetAverage, getCarriedOver, withCarry } from "@/server/db/queries/budgets";
 import { getPeriodStartDay } from "@/server/db/queries/settings";
 import { periodContaining, periodRange, shiftPeriod } from "@/lib/period";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
@@ -66,9 +66,18 @@ async function handleGET(
 
   const allBudgets = getAllBudgets(workspaceId);
   const allAuto = getAutoBudgetAverage(workspaceId, 3);
+  const carriedOver = getCarriedOver(workspaceId, from);
+  // Budgets as the Budget page counts them: with what carried over, and no
+  // amount for a category nobody set one on (its average is `vsTypical`).
+  const effective = (id: number) => {
+    const own = allBudgets.find((b) => b.categoryId === id);
+    return own ? withCarry(own.monthlyAmount, carriedOver.get(id)) : 0;
+  };
 
   const isTracking = category.budgetMode === "tracking";
   let budget = 0;
+  let baseBudget = 0;
+  let carried: number | null = null;
   let isAutoBudget = false;
   let budgetSource: BudgetSource = "leaf";
 
@@ -76,30 +85,31 @@ async function handleGET(
     const ownExplicit = allBudgets.find((b) => b.categoryId === categoryId);
     const usesOwn = !isTracking && ownExplicit !== undefined;
     if (usesOwn && ownExplicit) {
-      budget = ownExplicit.monthlyAmount;
-      isAutoBudget = false;
+      budget = effective(categoryId);
+      baseBudget = ownExplicit.monthlyAmount;
+      carried = carriedOver.get(categoryId) ?? null;
       budgetSource = "own";
     } else {
-      budget = children.reduce((sum, child) => {
-        if (child.budgetMode === "tracking") return sum;
-        const explicit = allBudgets.find((b) => b.categoryId === child.id);
-        const auto = allAuto.find((a) => a.categoryId === child.id)?.amount ?? 0;
-        return sum + (explicit?.monthlyAmount ?? auto);
-      }, 0);
-      isAutoBudget = children.every((child) => {
-        const explicit = allBudgets.find((b) => b.categoryId === child.id);
-        return !explicit;
-      });
+      const budgeted = children.filter((c) => c.budgetMode !== "tracking");
+      budget = budgeted.reduce((sum, c) => sum + effective(c.id), 0);
+      baseBudget = budgeted.reduce(
+        (sum, c) => sum + (allBudgets.find((b) => b.categoryId === c.id)?.monthlyAmount ?? 0),
+        0
+      );
+      const carrying = budgeted.filter((c) => carriedOver.has(c.id));
+      carried = carrying.length > 0 ? carrying.reduce((s, c) => s + (carriedOver.get(c.id) ?? 0), 0) : null;
       budgetSource = "rollup";
     }
   } else {
     const explicitBudget = allBudgets.find(
       (b) => b.categoryId === categoryId
     );
-    const autoSource = allAuto.find((s) => s.categoryId === categoryId);
-    const autoAmount = autoSource?.amount ?? 0;
-    budget = isTracking ? 0 : explicitBudget?.monthlyAmount ?? autoAmount;
-    isAutoBudget = !isTracking && !explicitBudget;
+    if (!isTracking && explicitBudget) {
+      budget = effective(categoryId);
+      baseBudget = explicitBudget.monthlyAmount;
+      carried = carriedOver.get(categoryId) ?? null;
+      isAutoBudget = explicitBudget.isAuto;
+    }
     budgetSource = "leaf";
   }
 
@@ -184,15 +194,7 @@ async function handleGET(
             const series = perTargetDaily[targetIds.indexOf(c.id)];
             return series.reduce((s, d) => s + d.amount, 0);
           })();
-          const childExplicit = allBudgets.find(
-            (b) => b.categoryId === c.id
-          );
-          const childAuto =
-            allAuto.find((a) => a.categoryId === c.id)?.amount ?? 0;
-          const childIsTracking = c.budgetMode === "tracking";
-          const childBudget = childIsTracking
-            ? 0
-            : childExplicit?.monthlyAmount ?? childAuto;
+          const childBudget = c.budgetMode === "tracking" ? 0 : effective(c.id);
           return {
             id: c.id,
             name: c.name,
@@ -201,7 +203,7 @@ async function handleGET(
             spent: childSpent,
             budget: childBudget,
             budgetMode: c.budgetMode,
-            isAutoBudget: !childIsTracking && !childExplicit,
+            isAutoBudget: false,
             percentSpent:
               childBudget > 0 ? (childSpent / childBudget) * 100 : 0,
           };
@@ -222,6 +224,8 @@ async function handleGET(
     },
     spent,
     budget,
+    baseBudget,
+    carriedOver: carried,
     isAutoBudget,
     budgetSource,
     vsTypical,

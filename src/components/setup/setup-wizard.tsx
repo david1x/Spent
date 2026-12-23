@@ -10,7 +10,8 @@ import { MonthlyTargetStep } from "@/components/setup/monthly-target-step";
 import { BudgetsStep } from "@/components/setup/budgets-step";
 import { CompleteStep } from "@/components/setup/complete-step";
 import { WorkspaceNameStep } from "@/components/setup/workspace-name-step";
-import { createWorkspace } from "@/lib/api";
+import { createWorkspace, listIntegrations } from "@/lib/api";
+import { MANUAL_PROVIDER } from "@/lib/types";
 import { setActiveWorkspaceId } from "@/lib/workspace-store";
 import { useQueryClient } from "@tanstack/react-query";
 import { WelcomeStep } from "@/components/setup/welcome-step";
@@ -64,9 +65,12 @@ export function SetupWizard({ mode = "first-run" }: { mode?: SetupMode }) {
     }
   }
 
-  function handleFinish() {
+  async function handleFinish() {
     queryClient.invalidateQueries();
-    router.push("/?sync=1");
+    // Someone who starts without a bank has nothing to sync yet.
+    const logins = await listIntegrations().catch(() => null);
+    const nothingToSync = logins?.every((l) => l.provider === MANUAL_PROVIDER) ?? false;
+    router.push(nothingToSync ? "/" : "/?sync=1");
   }
 
   return (

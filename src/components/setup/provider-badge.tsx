@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Wallet } from "lucide-react";
 
 interface ProviderBadgeProps {
   color: string;
@@ -19,6 +20,8 @@ export function ProviderBadge({
 }: ProviderBadgeProps) {
   const [imageOk, setImageOk] = useState<boolean | null>(null);
 
+  // Only accounts kept by hand have no site to take a logo from.
+  const isWallet = domain === "";
   const initials = name
     .split(" ")
     .map((w) => w[0])
@@ -84,7 +87,7 @@ export function ProviderBadge({
             className="relative font-bold tracking-tight"
             style={{ fontSize: size * 0.4 }}
           >
-            {initials}
+            {isWallet ? <Wallet style={{ width: size * 0.56, height: size * 0.56 }} strokeWidth={2.2} aria-hidden /> : initials}
           </span>
         </>
       )}

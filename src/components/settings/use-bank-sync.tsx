@@ -2,7 +2,9 @@
 
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useSyncErrorText } from "@/lib/sync-error-text";
 import { startSync, type SyncProgressEvent } from "@/lib/api";
 import { BANK_PROVIDERS } from "@/lib/types";
 import { useSync } from "@/components/dashboard/sync-button";
@@ -21,6 +23,8 @@ export interface SyncState {
 export function useBankSync() {
   const queryClient = useQueryClient();
   const globalSync = useSync();
+  const t = useTranslations("syncDialog");
+  const errorText = useSyncErrorText();
   const [state, setState] = useState<Record<number, SyncState>>({});
 
   const start = useCallback(
@@ -32,13 +36,13 @@ export function useBankSync() {
       }
       setState((prev) => ({
         ...prev,
-        [credentialId]: { syncing: true, stage: "Connecting…" },
+        [credentialId]: { syncing: true, stage: t("stageConnecting") },
       }));
       const { cancel } = startSync(credentialId, (event: SyncProgressEvent) => {
         if (event.type === "provider-start") {
           setState((prev) => ({
             ...prev,
-            [credentialId]: { syncing: true, stage: "Pulling transactions…" },
+            [credentialId]: { syncing: true, stage: t("rowRunning") },
           }));
         } else if (event.type === "provider-2fa-needed") {
           cancel();
@@ -49,23 +53,22 @@ export function useBankSync() {
           const label =
             (event.data.label as string | undefined) ??
             (event.data.provider as string | undefined) ??
-            "Bank";
-          toast.warning(`${label} needs a 2FA code`, {
-            description:
-              "Press Sync at the top of the page to enter the code. Spent remembers the sign-in afterwards, so you only do this once.",
+            t("aBank");
+          toast.warning(t("needsCode", { name: label }), {
+            description: t("needsCodeHint"),
             duration: 12000,
             closeButton: true,
           });
         } else if (event.type === "provider-done" && event.data.ok === false) {
           toast.error(
-            (event.data.errorMessage as string | undefined) ??
-              `${(event.data.label as string | undefined) ?? "Bank"} didn't sync`,
+            errorText(event.data.errorMessage as string | undefined) ??
+              t("didntSync", { name: (event.data.label as string | undefined) ?? t("aBank") }),
             { duration: 12_000, closeButton: true }
           );
         } else if (event.type === "provider-2fa-manual") {
           setState((prev) => ({
             ...prev,
-            [credentialId]: { syncing: true, stage: "Solve 2FA in popup…" },
+            [credentialId]: { syncing: true, stage: t("rowPopup") },
           }));
         } else if (event.type === "stage") {
           const s = event.data.stage as string;
@@ -73,7 +76,7 @@ export function useBankSync() {
             ...prev,
             [credentialId]: {
               syncing: true,
-              stage: s === "categorizing" ? "Categorizing…" : "Working…",
+              stage: s === "categorizing" ? t("stageCategorizing") : t("stageOther"),
             },
           }));
         } else if (event.type === "complete") {
@@ -87,7 +90,7 @@ export function useBankSync() {
             categorized: number;
           };
           toast.success(
-            `Sync complete: ${data.added} new, ${data.updated} updated, ${data.categorized} categorized`
+            t("syncComplete", { added: data.added, updated: data.updated, categorized: data.categorized })
           );
           queryClient.invalidateQueries({ queryKey: ["integrations"] });
           queryClient.invalidateQueries({ queryKey: ["summary"] });
@@ -97,14 +100,14 @@ export function useBankSync() {
             ...prev,
             [credentialId]: { syncing: false, stage: "" },
           }));
-          toast.error((event.data.message as string) ?? "Sync failed", {
+          toast.error((event.data.message as string) ?? t("rowFailed"), {
             duration: Infinity,
             closeButton: true,
           });
         }
       }, cards);
     },
-    [queryClient, globalSync]
+    [queryClient, globalSync, t, errorText]
   );
 
   const stateFor = (credentialId: number): SyncState =>

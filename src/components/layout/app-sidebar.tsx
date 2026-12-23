@@ -23,8 +23,7 @@ import { useTransactionsBadge } from "./use-review-count";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 import { AccountMenu } from "./account-menu";
 
-// Active item reads as a raised card on the cream sidebar (per the redesign
-// mock). In dark mode card and sidebar share a color, so fall back to accent.
+// Active item reads as a raised card on the grey sidebar. In dark mode card and sidebar share a color, so fall back to accent.
 const NAV_BUTTON_CLASS =
   "[&>svg]:text-muted-foreground data-active:bg-card data-active:shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.04)] data-active:hover:bg-card data-active:[&>svg]:text-primary dark:data-active:bg-sidebar-accent dark:data-active:hover:bg-sidebar-accent";
 
@@ -105,7 +104,7 @@ export function AppSidebar() {
                     {badge != null && (
                       <SidebarMenuBadge
                         aria-hidden
-                        className="rounded-full bg-[color-mix(in_oklch,var(--status-heads-up)_22%,transparent)] px-1.5 text-[11px] font-semibold text-[color-mix(in_oklch,var(--status-heads-up)_45%,var(--foreground))]!"
+                        className="rounded-full bg-[color-mix(in_oklab,var(--status-heads-up)_22%,transparent)] px-1.5 text-[11px] font-semibold text-[var(--status-heads-up-ink)]!"
                       >
                         {badge > 99 ? "99+" : badge}
                       </SidebarMenuBadge>

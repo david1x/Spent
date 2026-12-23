@@ -5,6 +5,9 @@ import {
 } from "@/server/db/queries/transactions";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 import { withRequestScope } from "@/server/lib/scope";
+import { createManualTransaction } from "@/server/db/queries/manual";
+import { manualResponse, readBody } from "@/server/lib/manual-response";
+import type { ManualTransactionInput } from "@/lib/types";
 
 function parseKind(raw: string | null): TransactionKindFilter | undefined {
   if (
@@ -66,6 +69,13 @@ async function handleGET(request: Request) {
   });
 
   return NextResponse.json(result);
+}
+
+/** A transaction the user types in. */
+export async function POST(request: Request) {
+  const workspaceId = getWorkspaceIdFromRequest(request);
+  const body = await readBody<ManualTransactionInput>(request);
+  return manualResponse(() => ({ id: createManualTransaction(workspaceId, body as ManualTransactionInput) }));
 }
 
 /** Every total in this route follows the budget scope (bank bundles) the client picked. */

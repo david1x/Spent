@@ -10,10 +10,11 @@ import type {
   HomeNeedsAttention,
   HomeRecentTransaction,
 } from "@/lib/types";
-import { BANK_PROVIDERS } from "@/lib/types";
+import { BANK_PROVIDERS, MANUAL_PROVIDER } from "@/lib/types";
 import { countedSql, notCountedSql } from "./counted";
 import { scopeSql } from "../../lib/scope";
 import { countReviewQueue } from "./transactions";
+import { getCarriedOver, withCarry } from "./budgets";
 import { periodContaining, periodRange, shiftPeriod } from "@/lib/period";
 
 export function getCashFlow(
@@ -195,7 +196,8 @@ export function getBankHealth(workspaceId: number): HomeBankHealthItem[] {
   const db = getDb();
   const creds = db
     .prepare(
-      `SELECT provider FROM bank_credentials WHERE workspace_id = ? ORDER BY provider`
+      `SELECT provider FROM bank_credentials
+       WHERE workspace_id = ? AND provider != '${MANUAL_PROVIDER}' ORDER BY provider`
     )
     .all(workspaceId) as { provider: string }[];
 
@@ -293,7 +295,7 @@ export function getCategorySnapshot(
   const spendRows = db
     .prepare(
       `SELECT category_id as categoryId, description as merchant,
-              SUM(ABS(charged_amount)) as amount, COUNT(*) as count
+              SUM(ABS(charged_amount)) as amount, COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
          AND status = 'completed' AND kind = 'expense'
@@ -315,7 +317,10 @@ export function getCategorySnapshot(
     .all(workspaceId) as Array<{ categoryId: number; monthlyAmount: number }>;
 
   const budgetByCategory = new Map<number, number>();
-  for (const b of budgetRows) budgetByCategory.set(b.categoryId, b.monthlyAmount);
+  const carried = getCarriedOver(workspaceId, from);
+  for (const b of budgetRows) {
+    budgetByCategory.set(b.categoryId, withCarry(b.monthlyAmount, carried.get(b.categoryId)));
+  }
 
   // Roll each leaf's spend up to its parent if it has one, else under its own id.
   const rolledSpend = new Map<number, number>();

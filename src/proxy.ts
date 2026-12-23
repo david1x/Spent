@@ -48,6 +48,7 @@ const VIEWER_READS: RegExp[] = [
   /^\/api\/budgets$/,
   /^\/api\/cash$/,
   /^\/api\/cards\/moved-in$/,
+  /^\/api\/accounts(\/matches)?$/,
   /^\/api\/categories$/,
   /^\/api\/categories\/\d+\/detail$/,
   /^\/api\/category-requests$/,

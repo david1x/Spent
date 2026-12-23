@@ -11,6 +11,7 @@ import { normalizeCurrency } from "@/lib/currency";
 import { estimateIlsCharge, needsIlsEstimate } from "../../lib/fx-estimate";
 import { refreshEstimatedCharges } from "../../lib/fx-rates";
 import { MAX_SPREAD_MONTHS } from "../spend-view";
+import { unlinkFromWallet } from "../../lib/withdrawals";
 import type {
   TransactionWithCategory,
   MonthlySummary,
@@ -19,7 +20,9 @@ import type {
   TransactionListAggregates,
   InstallmentPlan,
   TransactionHistory,
+  TransactionSplit,
 } from "@/lib/types";
+import { UNCATEGORIZED_ID } from "@/lib/types";
 import {
   isTransactionSortField,
   TRANSACTION_SORT_SQL,
@@ -294,6 +297,8 @@ export function settleStalePending(
        charged_amount = ?, charged_estimated = 0, charged_by_user = 1
      WHERE id = ? AND charged_by_user = 0`
   );
+  const hasSplits = db.prepare("SELECT 1 FROM transaction_splits WHERE transaction_id = ?");
+  const moveSplits = db.prepare("UPDATE transaction_splits SET transaction_id = ? WHERE transaction_id = ?");
   const moveRequests = db.prepare("UPDATE category_requests SET transaction_id = ? WHERE transaction_id = ?");
   const remove = db.prepare("DELETE FROM transactions WHERE id = ?");
 
@@ -320,13 +325,15 @@ export function settleStalePending(
         p.charged_by_user === 1 ||
         p.display_name != null ||
         p.note != null ||
-        p.spread_months != null;
+        p.spread_months != null ||
+        hasSplits.get(p.id) !== undefined;
       if (twin) {
         claimed.push(twin.id);
         if (p.category_source === "user" && twin.category_source !== "user") carryCategory.run(p.category_id, twin.id);
         carryText.run(p.display_name, p.note, p.spread_months, p.is_excluded, twin.id);
         if (p.charged_by_user === 1) carryAmount.run(p.charged_amount, twin.id);
         moveRequests.run(twin.id, p.id);
+        if (!hasSplits.get(twin.id)) moveSplits.run(twin.id, p.id);
       } else if (edited) {
         continue;
       }
@@ -421,6 +428,12 @@ const TRANSACTION_LIST_SELECT = `
   SELECT t.*, c.name AS category_name, c.color AS category_color,
          bc.label AS account_label,
          (SELECT cb.label FROM bank_credentials cb WHERE cb.id = t.card_bill_credential_id) AS card_bill_label,
+         (SELECT json_object('id', o.id, 'label', oc.label, 'credentialId', o.credential_id, 'manual', o.is_manual)
+          FROM transactions o LEFT JOIN bank_credentials oc ON oc.id = o.credential_id
+          WHERE o.id = t.transfer_of OR o.transfer_of = t.id LIMIT 1) AS transfer_json,
+         (SELECT json_group_array(json_object('categoryId', s.category_id, 'name', sc.name, 'color', sc.color, 'amount', s.amount))
+          FROM transaction_splits s JOIN categories sc ON sc.id = s.category_id
+          WHERE s.transaction_id = t.id) AS splits_json,
          CASE WHEN ${countedRowSql()} THEN 1 ELSE 0 END AS is_counted
   ${TRANSACTION_LIST_FROM}`;
 
@@ -453,11 +466,21 @@ export function queryTransactions(
   }
   if (params.categoryIds && params.categoryIds.length > 0) {
     const placeholders = params.categoryIds.map(() => "?").join(",");
-    conditions.push(`t.category_id IN (${placeholders})`);
-    for (const cid of params.categoryIds) values.push(cid);
+    // Rows with no category yet, picked next to (or instead of) real ones.
+    const uncategorized = params.categoryIds.includes(UNCATEGORIZED_ID)
+      ? "(t.category_id IS NULL AND t.kind != 'transfer') OR "
+      : "";
+    // A split row belongs to every category it has a share in.
+    conditions.push(
+      `(${uncategorized}t.category_id IN (${placeholders})
+        OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id AND s.category_id IN (${placeholders})))`
+    );
+    values.push(...params.categoryIds, ...params.categoryIds);
   } else if (params.category !== undefined) {
-    conditions.push("t.category_id = ?");
-    values.push(params.category);
+    conditions.push(
+      "(t.category_id = ? OR EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id AND s.category_id = ?))"
+    );
+    values.push(params.category, params.category);
   }
   if (params.provider) {
     conditions.push("t.provider = ?");
@@ -669,7 +692,7 @@ export function getTopMerchants(
     .prepare(
       `SELECT description as name,
               SUM(ABS(charged_amount)) as amount,
-              COUNT(*) as count
+              COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense'
          AND ${countedSql()}
@@ -690,7 +713,7 @@ export function getCategoryBreakdown(
       `SELECT
          COALESCE(t.category_id, 0) as categoryId,
          COALESCE(c.name, 'Uncategorized') as name,
-         COALESCE(c.color, '#B5B3AC') as color,
+         COALESCE(c.color, '#9AA4B2') as color,
          SUM(ABS(t.charged_amount)) as amount,
          COUNT(*) as count
        FROM spend_rows t
@@ -858,7 +881,7 @@ export function getPeriodCount(
 ): number {
   const row = getDb()
     .prepare(
-      `SELECT COUNT(*) as count
+      `SELECT COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense'
          AND ${countedSql()}`
@@ -905,6 +928,19 @@ interface TransactionRow {
   card_bill_label?: string | null;
   card_bill_accounts?: string | null;
   is_counted?: number | null;
+  is_manual?: number | null;
+  transfer_json?: string | null;
+  splits_json?: string | null;
+}
+
+function mapTransfer(json: string | null | undefined): TransactionWithCategory["transfer"] {
+  if (!json) return undefined;
+  const o = JSON.parse(json) as { id: number; label: string | null; credentialId: number | null; manual: number };
+  return { transactionId: o.id, accountLabel: o.label, credentialId: o.credentialId, fromBank: o.manual === 0 };
+}
+
+function mapSplits(json: string | null | undefined): TransactionSplit[] {
+  return json ? (JSON.parse(json) as TransactionSplit[]) : [];
 }
 
 /** "CAL ••4321" for one card, just "CAL" when one debit paid several. */
@@ -919,6 +955,8 @@ function cardBillLabel(
 
 function mapTransactionRow(row: unknown): TransactionWithCategory {
   const r = row as TransactionRow;
+  const transfer = mapTransfer(r.transfer_json);
+  const splits = mapSplits(r.splits_json);
   return {
     id: r.id,
     accountNumber: r.account_number,
@@ -956,6 +994,9 @@ function mapTransactionRow(row: unknown): TransactionWithCategory {
     categoryName: r.category_name ?? null,
     categoryColor: r.category_color ?? null,
     ...(r.is_counted != null ? { isCounted: r.is_counted === 1 } : {}),
+    ...(r.is_manual === 1 ? { isManual: true, autoDescription: r.identifier === "auto" } : {}),
+    ...(transfer ? { transfer } : {}),
+    ...(splits.length > 0 ? { splits } : {}),
   };
 }
 
@@ -1127,6 +1168,15 @@ export function setTransactionKind(
   id: number,
   kind: "expense" | "income" | "transfer"
 ): void {
+  // A withdrawal sent to the wallet that turns out to be something else: its
+  // deposit goes, and it isn't linked again.
+  const linked = getDb()
+    .prepare(
+      `SELECT 1 FROM transactions t JOIN transactions d ON d.transfer_of = t.id
+       WHERE t.workspace_id = ? AND t.id = ? AND t.is_manual = 0`
+    )
+    .get(workspaceId, id);
+  if (linked && kind !== "transfer") unlinkFromWallet(id, true);
   getDb()
     .prepare(
       `UPDATE transactions
@@ -1415,7 +1465,7 @@ export function getTransactionsSummary(
 
   const incomeAgg = db
     .prepare(
-      `SELECT COALESCE(SUM(charged_amount), 0) as total, COUNT(*) as count
+      `SELECT COALESCE(SUM(charged_amount), 0) as total, COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE ${baseWhere} AND charged_amount > 0`
     )
@@ -1423,7 +1473,7 @@ export function getTransactionsSummary(
 
   const expenseAgg = db
     .prepare(
-      `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total, COUNT(*) as count
+      `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total, COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE ${baseWhere} AND charged_amount < 0`
     )
@@ -1458,7 +1508,7 @@ export function getTransactionsSummary(
     .prepare(
       `SELECT description,
               SUM(ABS(charged_amount)) as total,
-              COUNT(*) as count
+              COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE ${baseWhere} AND charged_amount < 0
        GROUP BY description

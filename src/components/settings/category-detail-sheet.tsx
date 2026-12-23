@@ -592,5 +592,5 @@ function DescriptionSection({ category }: { category: Category }) {
 }
 
 function tint(color: string, alpha: number): string {
-  return `color-mix(in oklch, ${color} ${Math.round(alpha * 100)}%, var(--card))`;
+  return `color-mix(in oklab, ${color} ${Math.round(alpha * 100)}%, var(--card))`;
 }

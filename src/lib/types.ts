@@ -82,8 +82,106 @@ export interface TransactionWithCategory extends Transaction {
    * Only set by the transaction list query.
    */
   isCounted?: boolean;
+  /** Typed in by the user, so it can be edited and deleted. */
+  isManual?: boolean;
+  /** The description was filled in from the category, not typed. */
+  autoDescription?: boolean;
+  /** Half of a transfer between two of the user's accounts: the other one. */
+  transfer?: { transactionId: number; accountLabel: string | null; credentialId: number | null; fromBank: boolean };
+  /** Shares of the amount per category, when it's split between several. */
+  splits?: TransactionSplit[];
   /** When this bank debit settles a linked card statement: that card login label. */
   cardBillLabel?: string | null;
+}
+
+/** One category's share of a split transaction, as a positive number. */
+export interface TransactionSplit {
+  categoryId: number;
+  name: string;
+  color: string;
+  amount: number;
+}
+
+export type ManualTransactionType = "expense" | "income" | "transfer";
+
+/** A transaction the user types in. */
+export interface ManualTransactionInput {
+  type: ManualTransactionType;
+  /** Above zero; the type decides the sign. */
+  amount: number;
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  credentialId: number;
+  accountNumber?: string;
+  /** Transfers only: where the money went. */
+  toCredentialId?: number;
+  toAccountNumber?: string;
+  categoryId?: number | null;
+  description: string;
+  /** True when `description` is only a stand-in for an empty field. */
+  autoDescription?: boolean;
+  note?: string | null;
+}
+
+/** An account the user keeps by hand, like a cash wallet. */
+export interface ManualAccount {
+  id: number;
+  label: string;
+  openingBalance: number;
+  /** YYYY-MM-DD */
+  openingDate: string;
+  isCash: boolean;
+  takesWithdrawals: boolean;
+  /** Opening balance plus everything since. */
+  balance: number;
+  transactionCount: number;
+}
+
+export type SyncStepCode =
+  | "browser"
+  | "noBrowser"
+  | "page"
+  | "signIn"
+  | "foundElsewhere"
+  | "foundInFrame"
+  | "codeNeeded"
+  | "codeSent"
+  | "signedIn"
+  | "signInFailed"
+  | "changePassword"
+  | "reading"
+  | "retry"
+  | "done"
+  | "failed";
+
+export interface SyncPreviewStep {
+  /** Milliseconds since the epoch. */
+  at: number;
+  code: SyncStepCode;
+  /** An address, or which sign-in field was found elsewhere. */
+  detail?: string;
+}
+
+export interface SyncPreviewSummary {
+  credentialId: number;
+  provider: string;
+  label: string;
+  status: "running" | "ok" | "failed";
+}
+
+/** A sync's browser as it looks now: what it did so far and a picture of the page. */
+export interface SyncPreview extends SyncPreviewSummary {
+  startedAt: number;
+  version: number;
+  steps: SyncPreviewStep[];
+  /** A data: URL, or null when there's nothing to show yet. */
+  image: string | null;
+}
+
+/** A typed-in transaction that looks like one a bank reported later. */
+export interface ManualMatch {
+  manual: { id: number; date: string; description: string; amount: number; accountLabel: string | null };
+  bank: { id: number; date: string; description: string; amount: number; accountLabel: string | null; provider: string };
 }
 
 /** A purchase split into monthly card installments ("payment 3 of 12"). */
@@ -212,7 +310,12 @@ export interface CategoryWithData {
   spent: number;
   transactionCount: number;
   topMerchant: string | null;
+  /** What there is to spend this period, carry over included. */
   budget: number;
+  /** The monthly amount the user set, before any carry over. */
+  baseBudget: number;
+  /** Left (or overspent, below zero) from earlier periods. Null when it doesn't carry over. */
+  carriedOver: number | null;
   isAutoBudget: boolean;
   vsLastMonth: number | null;
   remaining: number;
@@ -222,6 +325,9 @@ export interface CategoryWithData {
   needsReviewCount: number;
   vsTypical: { typical: number; percentDiff: number } | null;
 }
+
+/** Stands in for "no category" where rows are keyed by category id. */
+export const UNCATEGORIZED_ID = 0;
 
 /** Spend in one top-level category (parent rollup or standalone leaf), now vs before. */
 export interface CategoryChange {
@@ -300,6 +406,8 @@ export interface Budget {
   categoryId: number;
   monthlyAmount: number;
   isAuto: boolean;
+  /** What's left at the end of a period moves to the next one. */
+  rollover: boolean;
 }
 
 export type HomeSection =
@@ -531,6 +639,8 @@ export interface AppSettings {
   /** "payday": budget periods run from payday to the day before the next one. */
   budgetPeriod: "calendar" | "payday";
   monthlyTarget: number | null;
+  /** Home's "left" includes what earlier periods left behind. */
+  carryOver: boolean;
   autoSyncEnabled: boolean;
   autoSyncTime: string;
   language: "en" | "he";
@@ -554,7 +664,13 @@ export type BankProvider =
   | "massad"
   | "beyahadBishvilha"
   | "behatsdaa"
-  | "oneZero";
+  | "oneZero"
+  | "manual";
+
+/** The provider id of accounts the user keeps by hand (a cash wallet). */
+export const MANUAL_PROVIDER = "manual";
+/** Every manual account holds one account, under this number. */
+export const MANUAL_ACCOUNT_NUMBER = "manual";
 
 export interface CredentialField {
   key: string;
@@ -598,6 +714,11 @@ export interface BankProviderInfo {
    * Remove the flag to turn sync back on.
    */
   syncPaused?: { issueUrl: string };
+  /**
+   * Kept by hand: no login, never synced, not offered in the bank lists.
+   * Managed through /api/accounts instead of the bank forms.
+   */
+  manual?: boolean;
   /**
    * The card company lists the login's cards, so Spent can check for cards
    * quickly (no transactions) and sync chosen cards only.
@@ -1011,7 +1132,21 @@ export const BANK_PROVIDERS: BankProviderInfo[] = [
       issueUrl: "https://github.com/eshaham/israeli-bank-scrapers/issues/1144",
     },
   },
+  {
+    id: "manual",
+    name: "Manual account",
+    kind: "bank",
+    color: "#0F9F8F",
+    blurb: "Kept by hand",
+    domain: "",
+    credentialFields: [],
+    enabled: false,
+    manual: true,
+  },
 ];
+
+/** Banks and cards a login can be added for. */
+export const CONNECTABLE_PROVIDERS = BANK_PROVIDERS.filter((b) => !b.manual);
 
 export interface ExcludedMerchant {
   id: number;

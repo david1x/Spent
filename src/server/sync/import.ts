@@ -11,7 +11,7 @@ import { applyMerchantRulesToSyncRun } from "@/server/db/queries/excluded-mercha
 import { getLoginAccounts } from "@/server/lib/card-bills";
 import { saveImportedBalance } from "@/server/db/queries/balances";
 import { finishImportedRows } from "@/server/sync/orchestrator";
-import type { ImportResult, ImportRow } from "@/lib/types";
+import { MANUAL_PROVIDER, type ImportResult, type ImportRow } from "@/lib/types";
 
 export const MAX_IMPORT_ROWS = 20_000;
 
@@ -42,6 +42,7 @@ export function importTransactions(
 ): ImportResult {
   const meta = getBankCredentialMeta(workspaceId, credentialId);
   if (!meta) throw new ImportError("That bank connection no longer exists.");
+  if (meta.provider === MANUAL_PROVIDER) throw new ImportError("Files can only be imported into a bank or card.");
   if (rows.length === 0) throw new ImportError("The file has no rows to import.");
   if (rows.length > MAX_IMPORT_ROWS) {
     throw new ImportError(

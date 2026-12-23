@@ -35,6 +35,18 @@ export function getAllCategories(
   return (getDb().prepare(sql).all(...params) as CategoryRow[]).map(mapCategory);
 }
 
+/** Category ids by how many transactions they got in the last half year, most used first. */
+export function getCategoryUsage(workspaceId: number): number[] {
+  return getDb()
+    .prepare(
+      `SELECT category_id FROM transactions
+       WHERE workspace_id = ? AND category_id IS NOT NULL AND date >= date('now', '-6 months')
+       GROUP BY category_id ORDER BY COUNT(*) DESC, category_id`
+    )
+    .pluck()
+    .all(workspaceId) as number[];
+}
+
 export function getCategoryById(
   workspaceId: number,
   id: number
@@ -299,10 +311,9 @@ export const SEEDED_CATEGORY_PARENTS: Record<string, string> = {
 // Palette for AI-proposed new categories. Distinct hues, none colliding
 // with the 16 seeded category colors. Picked deterministically via a hash
 // of the category name so the same proposal always gets the same color.
-// Chroma matched to the L2 buttercream lift.
 const NEW_CATEGORY_PALETTE = [
   "#A4C386", // light olive
-  "#E7A875", // sandy orange
+  "#F08A5D", // orange
   "#65C1D1", // light cyan-blue
   "#D692BF", // bright pink
   "#9186D1", // medium violet
@@ -311,8 +322,8 @@ const NEW_CATEGORY_PALETTE = [
   "#A2ABBB", // medium slate
   "#BF9ED9", // mauve
   "#92D5B7", // mint
-  "#D6C480", // sand gold
-  "#BFB89B", // sage tan
+  "#F4C542", // yellow
+  "#8FA3B8", // blue slate
 ] as const;
 
 function pickColor(seed: string): string {

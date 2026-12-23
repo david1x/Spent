@@ -99,7 +99,7 @@ function Row({ txn, locale }: { txn: HomeRecentTransaction; locale: Locale }) {
       ? categoryIconFor(txn.categoryIcon)
       : CircleHelp;
   const tile = isIncome
-    ? "color-mix(in oklch, var(--status-on-track) 28%, var(--card))"
+    ? "color-mix(in oklab, var(--status-on-track) 28%, var(--card))"
     : txn.isCounted
       ? tintFor(txn.categoryColor)
       : "var(--muted)";

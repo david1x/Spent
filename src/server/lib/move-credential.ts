@@ -168,6 +168,24 @@ function moveRows(filter: RowFilter, from: number, to: number): void {
      WHERE t.workspace_id = ? AND ${filter.sql}`
   ).run(to, to, from, ...filter.params);
 
+  // Splits follow their row to the same-named categories; a share with no
+  // match there drops out, and the rest keep the whole amount between them.
+  db.prepare(
+    `UPDATE transaction_splits SET category_id = COALESCE((
+       SELECT d.id FROM categories c
+       JOIN categories d ON d.workspace_id = ? AND lower(d.name) = lower(c.name) AND d.kind = c.kind
+       WHERE c.id = transaction_splits.category_id
+     ), category_id)
+     WHERE transaction_id IN (SELECT t.id FROM transactions t WHERE t.workspace_id = ? AND ${filter.sql})`
+  ).run(to, to, ...filter.params);
+  db.prepare(
+    `DELETE FROM transaction_splits WHERE id IN (
+       SELECT s.id FROM transaction_splits s
+       JOIN transactions t ON t.id = s.transaction_id
+       JOIN categories c ON c.id = s.category_id
+       WHERE c.workspace_id != t.workspace_id)`
+  ).run();
+
   db.prepare(
     `UPDATE transactions AS t
      SET category_source = NULL, needs_review = 0, ai_confidence = NULL

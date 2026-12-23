@@ -48,10 +48,10 @@ import { cadenceLabel, day, isolate, money } from "./insight-format";
 const pill = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap";
 const PILL_TONE = {
   neutral: "bg-muted text-muted-foreground",
-  amber: "bg-[color-mix(in_oklch,var(--status-heads-up)_20%,var(--card))] text-[color-mix(in_oklch,var(--status-heads-up)_55%,var(--foreground))]",
-  green: "bg-[color-mix(in_oklch,var(--status-on-track)_18%,var(--card))] text-[color-mix(in_oklch,var(--status-on-track)_55%,var(--foreground))]",
-  blue: "bg-[color-mix(in_oklch,var(--status-plenty-left)_18%,var(--card))] text-[color-mix(in_oklch,var(--status-plenty-left)_55%,var(--foreground))]",
-  red: "bg-[color-mix(in_oklch,var(--status-over)_16%,var(--card))] text-[color-mix(in_oklch,var(--status-over)_60%,var(--foreground))]",
+  amber: "bg-[color-mix(in_oklab,var(--status-heads-up)_20%,var(--card))] text-[var(--status-heads-up-ink)]",
+  green: "bg-[color-mix(in_oklab,var(--status-on-track)_18%,var(--card))] text-[color-mix(in_oklab,var(--status-on-track)_55%,var(--foreground))]",
+  blue: "bg-[color-mix(in_oklab,var(--status-plenty-left)_18%,var(--card))] text-[color-mix(in_oklab,var(--status-plenty-left)_55%,var(--foreground))]",
+  red: "bg-[color-mix(in_oklab,var(--status-over)_16%,var(--card))] text-[color-mix(in_oklab,var(--status-over)_60%,var(--foreground))]",
 };
 
 /** The next 30 days, by date. */
@@ -402,7 +402,7 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
                 <span className="text-muted-foreground tabular-nums">
                   <bdi>{money(d.amount, locale)}</bdi>
                 </span>
-                <span className={cn("w-20 text-end font-medium tabular-nums", d.delta > 0 ? "text-[color-mix(in_oklch,var(--status-over)_70%,var(--foreground))]" : "text-[color-mix(in_oklch,var(--status-on-track)_60%,var(--foreground))]")}>
+                <span className={cn("w-20 text-end font-medium tabular-nums", d.delta > 0 ? "text-[color-mix(in_oklab,var(--status-over)_70%,var(--foreground))]" : "text-[color-mix(in_oklab,var(--status-on-track)_60%,var(--foreground))]")}>
                   <bdi>
                     {d.delta > 0 ? "+" : "−"}
                     {money(Math.abs(d.delta), locale)}

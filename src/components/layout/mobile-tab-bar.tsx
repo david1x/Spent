@@ -48,7 +48,7 @@ export function MobileTabBar() {
                   {badge != null && (
                     <span
                       aria-hidden
-                      className="absolute -top-1.5 start-3 min-w-4 rounded-full bg-[color-mix(in_oklch,var(--status-heads-up)_28%,var(--card))] px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-[color-mix(in_oklch,var(--status-heads-up)_45%,var(--foreground))] ring-2 ring-card"
+                      className="absolute -top-1.5 start-3 min-w-4 rounded-full bg-[color-mix(in_oklab,var(--status-heads-up)_28%,var(--card))] px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-[var(--status-heads-up-ink)] ring-2 ring-card"
                     >
                       {badge > 99 ? "99+" : badge}
                     </span>

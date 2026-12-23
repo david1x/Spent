@@ -90,7 +90,7 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
       ? [
           {
             name: t("moreCategories", { count: rest.length }),
-            color: "#B1AA9C",
+            color: "#9AA4B2",
             amount: restTotal,
             pct: grandTotal > 0 ? (restTotal / grandTotal) * 100 : 0,
           },

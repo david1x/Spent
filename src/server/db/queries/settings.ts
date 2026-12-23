@@ -79,6 +79,8 @@ export function getAppSettings(workspaceId: number): AppSettings {
     budgetPeriod:
       getWorkspaceSetting(workspaceId, "budget_period") === "payday" ? "payday" : "calendar",
     monthlyTarget: Number.isFinite(target) && target > 0 ? target : null,
+    // On unless turned off: it's what "left" means to most people.
+    carryOver: getWorkspaceSetting(workspaceId, "carry_over") !== "false",
     autoSyncEnabled: getGlobalSetting("auto_sync_enabled") === "true",
     autoSyncTime:
       storedTime && AUTO_SYNC_TIME_RE.test(storedTime) ? storedTime : "06:00",
@@ -121,6 +123,9 @@ export function updateAppSettings(
         "budget_period",
         settings.budgetPeriod === "payday" ? "payday" : "calendar"
       );
+    }
+    if (settings.carryOver !== undefined) {
+      setWorkspaceSetting(workspaceId, "carry_over", settings.carryOver ? "true" : "false");
     }
     if (settings.monthlyTarget !== undefined) {
       const t = settings.monthlyTarget;

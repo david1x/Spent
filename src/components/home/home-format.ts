@@ -42,12 +42,12 @@ export function formatMonthName(
 
 /** Amber text that stays readable on cards in both themes. */
 export const AMBER_INK =
-  "text-[color-mix(in_oklch,var(--status-heads-up)_55%,var(--foreground))]";
+  "text-[var(--status-heads-up-ink)]";
 export const AMBER_SOFT_BG =
-  "bg-[color-mix(in_oklch,var(--status-heads-up)_18%,var(--card))]";
+  "bg-[color-mix(in_oklab,var(--status-heads-up)_18%,var(--card))]";
 
 /** Tinted tile behind a category icon. */
 export function tintFor(color: string | null | undefined, percent = 30): string {
   if (!color) return "var(--muted)";
-  return `color-mix(in oklch, ${color} ${percent}%, var(--card))`;
+  return `color-mix(in oklab, ${color} ${percent}%, var(--card))`;
 }

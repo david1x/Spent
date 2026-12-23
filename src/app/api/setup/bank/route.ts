@@ -6,7 +6,7 @@ import {
   saveBankCredentials,
   setLoginShowBrowser,
 } from "@/server/db/queries/bank-credentials";
-import { BANK_PROVIDERS } from "@/lib/types";
+import { CONNECTABLE_PROVIDERS } from "@/lib/types";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 
 export async function POST(request: Request) {
@@ -27,9 +27,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const info = BANK_PROVIDERS.find((b) => b.id === body.provider);
+  const info = CONNECTABLE_PROVIDERS.find((b) => b.id === body.provider);
+  if (!info) {
+    return NextResponse.json({ success: false, message: "Unknown bank or card" }, { status: 400 });
+  }
   const passwordKeys =
-    info?.credentialFields.filter((f) => f.type === "password").map((f) => f.key) ?? [];
+    info.credentialFields.filter((f) => f.type === "password").map((f) => f.key);
 
   const credentialId = body.credentialId;
   const existing =
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   // A paused bank can't sign in anyway, so it may be saved for imports only.
-  for (const key of info?.syncPaused ? [] : passwordKeys) {
+  for (const key of info.syncPaused ? [] : passwordKeys) {
     if (!merged[key]) {
       return NextResponse.json(
         { success: false, message: `Missing required field: ${key}` },

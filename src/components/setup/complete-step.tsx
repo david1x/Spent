@@ -105,7 +105,7 @@ export function CompleteStep({ onFinish }: CompleteStepProps) {
               if (!info) return null;
               return (
                 <span
-                  key={integ.provider}
+                  key={integ.id}
                   className="inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 ps-0.5 pe-2.5 text-xs"
                 >
                   <ProviderBadge
@@ -115,7 +115,7 @@ export function CompleteStep({ onFinish }: CompleteStepProps) {
                     size={20}
                     radius={6}
                   />
-                  <span className="font-medium">{info.name}</span>
+                  <span className="font-medium">{info.manual ? integ.label : info.name}</span>
                 </span>
               );
             })}
@@ -205,9 +205,9 @@ function ImportProgress() {
                 s.state === "done"
                   ? "var(--primary)"
                   : s.state === "active"
-                    ? "rgba(232, 175, 90, 0.35)"
+                    ? "color-mix(in oklab, var(--primary) 22%, transparent)"
                     : "var(--muted)",
-              color: s.state === "done" ? "#fff" : "#7a5a12",
+              color: s.state === "done" ? "var(--primary-foreground)" : "var(--foreground)",
             }}
           >
             <AnimatePresence mode="wait">

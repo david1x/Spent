@@ -17,8 +17,11 @@ import {
   MoreHorizontal,
   Pencil,
   PiggyBank,
+  Split,
   Tag,
+  Trash2,
   Undo2,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -47,8 +50,25 @@ import {
   suggestCategory,
   updateTransactionText,
   setTransactionSpread,
+  deleteManualTransaction,
+  errorCode,
+  listManualAccounts,
+  sendToWallet,
+  setTransactionSplits,
+  takeBackFromWallet,
 } from "@/lib/api";
 import { SpreadDialog, canSpread } from "@/components/transactions/spread-dialog";
+import { SplitDialog, canSplit } from "@/components/manual/split-dialog";
+import { useQuickAdd } from "@/components/manual/quick-add";
+import { useManualError } from "@/components/manual/use-manual-error";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { AccountMark } from "@/components/transactions/transaction-source-cell";
 import {
@@ -84,9 +104,11 @@ import { cn } from "@/lib/utils";
 import type {
   Category,
   CategoryRequest,
+  ManualAccount,
   TransactionListAggregates,
   TransactionWithCategory,
 } from "@/lib/types";
+import { BANK_PROVIDERS } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 
 type Kind = "expense" | "income" | "transfer";
@@ -185,24 +207,8 @@ export function TransactionsTable({
   const t = useTranslations("transactions");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
-  const {
-    actions,
-    updatingId,
-    categoriesFor,
-    invalidateAll,
-    historyId,
-    setHistoryId,
-    editingTxn,
-    setEditingTxn,
-    saveText,
-    spreadingTxn,
-    setSpreadingTxn,
-    saveSpread,
-    budgetCategory,
-    setBudgetCategory,
-    expenseCategories,
-    incomeCategories,
-  } = useTransactionRowActions();
+  const controller = useTransactionRowActions();
+  const { actions, updatingId, categoriesFor, invalidateAll, expenseCategories, incomeCategories } = controller;
   const [bulkBusy, setBulkBusy] = useState(false);
   const [selection, setSelection] = useState<{ key: string; ids: number[] }>({
     key: selectionKey,
@@ -497,14 +503,7 @@ export function TransactionsTable({
           ) : null}
         </div>
       )}
-      <PaymentHistorySheet
-        transactionId={historyId}
-        onClose={() => setHistoryId(null)}
-        onShowAll={onShowMerchantEverywhere}
-      />
-      <TransactionTextDialog txn={editingTxn} onClose={() => setEditingTxn(null)} onSave={saveText} />
-      <SpreadDialog txn={spreadingTxn} onClose={() => setSpreadingTxn(null)} onSave={saveSpread} />
-      <BudgetEditDialog category={budgetCategory} onClose={() => setBudgetCategory(null)} />
+      <RowDialogs controller={controller} onShowAll={onShowMerchantEverywhere} />
     </section>
   );
 }
@@ -523,6 +522,10 @@ export function useTransactionRowActions() {
   const { readOnly, ownerName } = useAccess();
   const { byTransaction } = useCategoryRequests();
   const requestActions = useCategoryRequestActions();
+  const tManual = useTranslations("manual");
+  const manualError = useManualError();
+  const quickAdd = useQuickAdd();
+  const walletsQuery = useQuery({ queryKey: ["accounts"], queryFn: listManualAccounts });
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [historyId, setHistoryId] = useState<number | null>(null);
 
@@ -554,6 +557,8 @@ export function useTransactionRowActions() {
       "excluded-merchants",
       "category-detail",
       "insights",
+      "accounts",
+      "manual-matches",
     ]) {
       queryClient.invalidateQueries({ queryKey: [key] });
     }
@@ -566,7 +571,9 @@ export function useTransactionRowActions() {
       invalidateAll();
       return true;
     } catch (err) {
-      toast.error(err instanceof Error && err.message ? err.message : t("actionFailed"));
+      toast.error(
+        errorCode(err) ? manualError(err) : err instanceof Error && err.message ? err.message : t("actionFailed")
+      );
       return false;
     } finally {
       setUpdatingId(null);
@@ -576,6 +583,24 @@ export function useTransactionRowActions() {
   const [editingTxn, setEditingTxn] = useState<TransactionWithCategory | null>(null);
   const [budgetCategory, setBudgetCategory] = useState<{ id: number; name: string } | null>(null);
   const [spreadingTxn, setSpreadingTxn] = useState<TransactionWithCategory | null>(null);
+
+  const [splittingTxn, setSplittingTxn] = useState<TransactionWithCategory | null>(null);
+  const [deletingTxn, setDeletingTxn] = useState<TransactionWithCategory | null>(null);
+
+  const saveSplit = async (
+    txn: TransactionWithCategory,
+    parts: { categoryId: number; amount: number }[]
+  ): Promise<boolean> => {
+    const ok = await runRowAction(txn.id, () => setTransactionSplits(txn.id, parts));
+    if (ok) toast.success(tManual(parts.length > 0 ? "split.saved" : "split.stopped"));
+    return ok;
+  };
+
+  const deleteManual = async (txn: TransactionWithCategory): Promise<boolean> => {
+    const ok = await runRowAction(txn.id, () => deleteManualTransaction(txn.id));
+    if (ok) toast.success(tManual("deleted"));
+    return ok;
+  };
 
   const saveSpread = async (txn: TransactionWithCategory, months: number | null): Promise<boolean> => {
     const ok = await runRowAction(txn.id, () => setTransactionSpread(txn.id, months));
@@ -627,6 +652,19 @@ export function useTransactionRowActions() {
     openHistory: (txn) => setHistoryId(txn.id),
     editText: (txn) => setEditingTxn(txn),
     spread: (txn) => setSpreadingTxn(txn),
+    split: (txn) => setSplittingTxn(txn),
+    wallets: walletsQuery.data ?? [],
+    editManual: (txn) => quickAdd({ edit: txn }),
+    deleteManual: (txn) => setDeletingTxn(txn),
+    toWallet: (txn, wallet) =>
+      void runRowAction(txn.id, () => sendToWallet(txn.id, wallet.id)).then(
+        (ok) => ok && toast.success(tManual("toWalletDone", { wallet: wallet.label }))
+      ),
+    takeBack: (txn) =>
+      void runRowAction(txn.id, () =>
+        // Seen from the wallet's side, the deposit is the row to remove.
+        txn.isManual ? deleteManualTransaction(txn.id) : takeBackFromWallet(txn.id)
+      ).then((ok) => ok && toast.success(tManual("takeBackDone"))),
     editBudget: (txn) =>
       txn.categoryId != null &&
       setBudgetCategory({ id: txn.categoryId, name: categoryNameFor(txn.categoryId) }),
@@ -704,6 +742,12 @@ export function useTransactionRowActions() {
     spreadingTxn,
     setSpreadingTxn,
     saveSpread,
+    splittingTxn,
+    setSplittingTxn,
+    saveSplit,
+    deletingTxn,
+    setDeletingTxn,
+    deleteManual,
     budgetCategory,
     setBudgetCategory,
     expenseCategories,
@@ -747,7 +791,26 @@ export function TransactionRowList({
           />
         ))}
       </ul>
-      <PaymentHistorySheet transactionId={controller.historyId} onClose={() => controller.setHistoryId(null)} />
+      <RowDialogs controller={controller} />
+    </>
+  );
+}
+
+/** Everything a row's menu can open. */
+function RowDialogs({
+  controller,
+  onShowAll,
+}: {
+  controller: TransactionRowController;
+  onShowAll?: (description: string) => void;
+}) {
+  return (
+    <>
+      <PaymentHistorySheet
+        transactionId={controller.historyId}
+        onClose={() => controller.setHistoryId(null)}
+        onShowAll={onShowAll}
+      />
       <TransactionTextDialog
         txn={controller.editingTxn}
         onClose={() => controller.setEditingTxn(null)}
@@ -758,8 +821,71 @@ export function TransactionRowList({
         onClose={() => controller.setSpreadingTxn(null)}
         onSave={controller.saveSpread}
       />
+      <SplitDialog
+        txn={controller.splittingTxn}
+        categories={controller.splittingTxn ? controller.categoriesFor(controller.splittingTxn) : []}
+        onClose={() => controller.setSplittingTxn(null)}
+        onSave={controller.saveSplit}
+      />
+      <DeleteManualDialog
+        txn={controller.deletingTxn}
+        onClose={() => controller.setDeletingTxn(null)}
+        onConfirm={controller.deleteManual}
+      />
       <BudgetEditDialog category={controller.budgetCategory} onClose={() => controller.setBudgetCategory(null)} />
     </>
+  );
+}
+
+function DeleteManualDialog({
+  txn,
+  onClose,
+  onConfirm,
+}: {
+  txn: TransactionWithCategory | null;
+  onClose: () => void;
+  onConfirm: (txn: TransactionWithCategory) => Promise<boolean>;
+}) {
+  const t = useTranslations("manual");
+  const locale = useLocale() as Locale;
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog open={txn !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        {txn ? (
+          <>
+            <DialogHeader className="pe-8">
+              <DialogTitle>{t("deleteTitle")}</DialogTitle>
+              <DialogDescription>
+                {txn.transfer
+                  ? t("deleteTransferBody")
+                  : t("deleteBody", {
+                      name: transactionName(txn),
+                      amount: formatCurrency(Math.abs(txn.chargedAmount), "ILS", locale),
+                    })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                {t("cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const ok = await onConfirm(txn);
+                  setBusy(false);
+                  if (ok) onClose();
+                }}
+              >
+                {t("delete")}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -773,6 +899,14 @@ interface RowActions {
   editText: (txn: TransactionWithCategory) => void;
   /** Count the payment over several months in budgets and totals. */
   spread: (txn: TransactionWithCategory) => void;
+  /** Share it between several categories. */
+  split: (txn: TransactionWithCategory) => void;
+  /** Accounts the user keeps by hand, to send a cash withdrawal to. */
+  wallets: ManualAccount[];
+  editManual: (txn: TransactionWithCategory) => void;
+  deleteManual: (txn: TransactionWithCategory) => void;
+  toWallet: (txn: TransactionWithCategory, wallet: ManualAccount) => void;
+  takeBack: (txn: TransactionWithCategory) => void;
   editBudget: (txn: TransactionWithCategory) => void;
   trackSubscription: (txn: TransactionWithCategory, cadence: RecurringCadence) => void;
   changeCategory: (txn: TransactionWithCategory, categoryId: number) => void;
@@ -945,7 +1079,12 @@ function MobileRow({
   updatingId,
   selectable = true,
 }: RowProps) {
+  const tManual = useTranslations("manual");
   const reason = notCountedReason(txn);
+  const detail =
+    transferText(txn, tManual) ??
+    txn.note ??
+    (isRenamed(txn) ? txn.description : txn.isManual ? tManual("tag") : null);
   const busy = updatingId === txn.id;
 
   return (
@@ -979,9 +1118,9 @@ function MobileRow({
           </button>
           <AmountText txn={txn} muted={reason !== null} locale={locale} compact />
         </div>
-        {txn.note || isRenamed(txn) ? (
-          <div className="mt-0.5 truncate text-xs text-muted-foreground" title={txn.note ?? txn.description}>
-            <bdi>{txn.note ?? txn.description}</bdi>
+        {detail ? (
+          <div className="mt-0.5 truncate text-xs text-muted-foreground" title={detail}>
+            <bdi>{detail}</bdi>
           </div>
         ) : null}
         <div className="mt-1.5 flex min-w-0 items-center gap-2">
@@ -1063,6 +1202,16 @@ function ApproveButton({
 const ICON_BUTTON_CLASS =
   "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-expanded:bg-card aria-expanded:text-foreground";
 
+/** "Moved to Cash" for one half of a transfer between the user's own accounts. */
+function transferText(
+  txn: TransactionWithCategory,
+  t: ReturnType<typeof useTranslations<"manual">>
+): string | null {
+  const label = txn.transfer?.accountLabel;
+  if (!label) return null;
+  return t(txn.chargedAmount < 0 ? "transferTo" : "transferFrom", { account: label });
+}
+
 function MerchantText({
   txn,
   t,
@@ -1072,7 +1221,11 @@ function MerchantText({
   t: Translator;
   muted: boolean;
 }) {
+  const tManual = useTranslations("manual");
   const details: string[] = [];
+  const link = transferText(txn, tManual);
+  if (link) details.push(link);
+  if (txn.isManual && !txn.transfer) details.push(tManual("tag"));
   if (txn.note) details.push(txn.note);
   if (isRenamed(txn)) details.push(txn.description);
   if (txn.memo && txn.memo.trim() !== "") details.push(txn.memo.trim());
@@ -1091,7 +1244,7 @@ function MerchantText({
       </span>
       {details.length > 0 ? (
         <span
-          className="truncate font-mono text-[11px] text-muted-foreground"
+          className="truncate text-[11px] text-muted-foreground"
           title={details.join(" · ")}
         >
           <bdi>{details.join(" · ")}</bdi>
@@ -1170,7 +1323,24 @@ function RowCategoryChip({
   t: Translator;
   tCat: CategoryTranslator;
 }) {
+  const tManual = useTranslations("manual");
   const name = txn.categoryName ? translateCategoryName(txn.categoryName, tCat) : null;
+
+  if (reason === null && txn.splits && txn.splits.length > 1) {
+    return (
+      <span
+        className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-muted ps-2 pe-2.5 text-xs font-medium whitespace-nowrap"
+        title={txn.splits.map((s) => translateCategoryName(s.name, tCat)).join(", ")}
+      >
+        <span className="flex shrink-0 -space-x-1 rtl:space-x-reverse" aria-hidden>
+          {txn.splits.slice(0, 3).map((s) => (
+            <span key={s.categoryId} className="size-2.5 rounded-full ring-1 ring-card" style={{ backgroundColor: s.color }} />
+          ))}
+        </span>
+        <span className="truncate">{tManual("split.chip", { count: txn.splits.length })}</span>
+      </span>
+    );
+  }
 
   if (reason !== null) {
     return (
@@ -1374,12 +1544,54 @@ function OwnerMoreItems({
   otherKinds: Record<Kind, Array<{ value: Kind; label: string }>>;
 }) {
   const { txn, t, actions } = menu;
+  const tManual = useTranslations("manual");
+  // One half follows a bank withdrawal, so it changes only through the bank's row.
+  const fromBank = txn.transfer != null && (txn.transfer.fromBank || !txn.isManual);
+  const isBankDebit =
+    !txn.isManual &&
+    !txn.transfer &&
+    txn.chargedAmount < 0 &&
+    BANK_PROVIDERS.find((b) => b.id === txn.provider)?.kind === "bank";
   return (
     <>
-        <DropdownMenuItem onClick={() => actions.editText(txn)}>
-          <Pencil className="h-3.5 w-3.5" />
-          {isForeignPurchase(txn) ? t("renameActionForeign") : t("renameAction")}
-        </DropdownMenuItem>
+        {txn.isManual && !fromBank ? (
+          <>
+            <DropdownMenuItem onClick={() => actions.editManual(txn)}>
+              <Pencil className="h-3.5 w-3.5" />
+              {tManual("editAction")}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => actions.deleteManual(txn)}>
+              <Trash2 className="h-3.5 w-3.5" />
+              {tManual("deleteAction")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : (
+          <DropdownMenuItem onClick={() => actions.editText(txn)}>
+            <Pencil className="h-3.5 w-3.5" />
+            {isForeignPurchase(txn) ? t("renameActionForeign") : t("renameAction")}
+          </DropdownMenuItem>
+        )}
+        {fromBank ? (
+          <DropdownMenuItem onClick={() => actions.takeBack(txn)}>
+            <Undo2 className="h-3.5 w-3.5" />
+            {tManual("takeBack")}
+          </DropdownMenuItem>
+        ) : null}
+        {canSplit(txn) ? (
+          <DropdownMenuItem onClick={() => actions.split(txn)}>
+            <Split className="h-3.5 w-3.5" />
+            {txn.splits && txn.splits.length > 1 ? tManual("split.actionChange") : tManual("split.action")}
+          </DropdownMenuItem>
+        ) : null}
+        {isBankDebit
+          ? actions.wallets.map((w) => (
+              <DropdownMenuItem key={w.id} onClick={() => actions.toWallet(txn, w)}>
+                <Wallet className="h-3.5 w-3.5" />
+                {tManual("toWallet", { wallet: w.label })}
+              </DropdownMenuItem>
+            ))
+          : null}
         <DropdownMenuItem onClick={() => actions.openHistory(txn)}>
           <History className="h-3.5 w-3.5" />
           {t("historyOpen")}
@@ -1443,8 +1655,8 @@ function OwnerMoreItems({
             </DropdownMenuItem>
           </>
         )}
-        <DropdownMenuSeparator />
-        {otherKinds[txn.kind].map((opt) => (
+        {txn.transfer ? null : <DropdownMenuSeparator />}
+        {(txn.transfer ? [] : otherKinds[txn.kind]).map((opt) => (
           <DropdownMenuItem key={opt.value} onClick={() => actions.changeKind(txn, opt.value)}>
             <ArrowLeftRight className="h-3.5 w-3.5" />
             {opt.label}
@@ -1478,7 +1690,7 @@ function PendingRequestPill({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex h-6 min-w-0 shrink items-center gap-1 rounded-full border border-dashed border-[color-mix(in_oklch,var(--status-heads-up)_55%,var(--border))] px-2 text-[11.5px] font-medium text-[color-mix(in_oklch,var(--status-heads-up)_50%,var(--foreground))] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="inline-flex h-6 min-w-0 shrink items-center gap-1 rounded-full border border-dashed border-[color-mix(in_oklab,var(--status-heads-up)_55%,var(--border))] px-2 text-[11.5px] font-medium text-[var(--status-heads-up-ink)] outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
         aria-label={title}
         title={title}
       >
@@ -1667,6 +1879,7 @@ function BulkBar({
   return (
     <div
       role="region"
+      data-bulk-bar
       aria-label={t("bulkSelected", { count: rows.length })}
       className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] z-20 md:bottom-3 mx-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-foreground px-3.5 py-2.5 text-[13px] text-background shadow-lg"
     >

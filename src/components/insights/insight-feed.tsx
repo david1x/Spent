@@ -35,7 +35,7 @@ const VISIBLE = 5;
 
 const SEVERITY: Record<InsightSeverity, { Icon: typeof Info; className: string }> = {
   alert: { Icon: CircleAlert, className: "text-[var(--status-over)]" },
-  warn: { Icon: TriangleAlert, className: "text-[color-mix(in_oklch,var(--status-heads-up)_70%,var(--foreground))]" },
+  warn: { Icon: TriangleAlert, className: "text-[var(--status-heads-up-ink)]" },
   info: { Icon: Info, className: "text-muted-foreground" },
   good: { Icon: CircleCheck, className: "text-[var(--status-on-track)]" },
 };

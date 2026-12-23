@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,7 +10,7 @@ import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { formatRangeLabel, parseISODay } from "@/lib/period";
 import { BudgetDetailSheet } from "./budget-detail-sheet";
-import type { CategoryChanges } from "@/lib/types";
+import { UNCATEGORIZED_ID, type CategoryChanges } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 
 const MAX_ROWS = 6;
@@ -41,6 +42,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
   const t = useTranslations("dashboard");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
+  const router = useRouter();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const { containerRef, tip, show, hide } = useChartTip();
@@ -49,7 +51,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
     const all: Row[] = (changes?.rows ?? [])
       .map((r) => ({
         ...r,
-        name: translateCategoryName(r.name, tCat),
+        name: r.categoryId === UNCATEGORIZED_ID ? t("uncategorized") : translateCategoryName(r.name, tCat),
         delta: r.current - r.previous,
       }))
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
@@ -61,7 +63,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
       thenTotal: all.reduce((s, r) => s + r.previous, 0),
       scale: Math.max(1, ...shown.flatMap((r) => [r.current, r.previous])),
     };
-  }, [changes, tCat]);
+  }, [changes, t, tCat]);
 
   const range = useMemo(() => {
     const start = changes ? parseISODay(changes.previousFrom) : null;
@@ -74,7 +76,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
   const hasHistory = thenTotal > 0;
 
   const signed = (delta: number) =>
-    `${delta >= 0 ? "+" : "−"}${formatWhole(delta, locale)}`;
+    Math.round(delta) === 0 ? formatWhole(0, locale) : `${delta > 0 ? "+" : "−"}${formatWhole(delta, locale)}`;
 
   return (
     <section className="flex flex-col rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
@@ -188,7 +190,9 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
                         setActiveId(null);
                         hide();
                       }}
-                      onClick={() => setSelectedId(r.categoryId)}
+                      onClick={() =>
+                        r.categoryId === UNCATEGORIZED_ID ? router.push(`/transactions?category=${UNCATEGORIZED_ID}&segment=spending&from=${from}&to=${to}`) : setSelectedId(r.categoryId)
+                      }
                       className={`w-full cursor-pointer rounded-xl px-3 py-2.5 text-start transition-[opacity,background-color] duration-200 motion-reduce:transition-none hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         lit ? "opacity-100" : "opacity-45"
                       }`}
@@ -216,7 +220,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
                             style={{
                               insetInlineStart: `${lo}%`,
                               width: `${hi - lo}%`,
-                              background: `color-mix(in oklch, ${r.color} 55%, transparent)`,
+                              background: `color-mix(in oklab, ${r.color} 55%, transparent)`,
                             }}
                           />
                           {!isNew && (
@@ -224,7 +228,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
                               className="absolute top-1/2 size-2.5 -translate-y-1/2 rounded-full border-2 bg-card ltr:-translate-x-1/2 rtl:translate-x-1/2"
                               style={{
                                 insetInlineStart: `${thenPct}%`,
-                                borderColor: `color-mix(in oklch, ${r.color} 70%, var(--muted-foreground))`,
+                                borderColor: `color-mix(in oklab, ${r.color} 70%, var(--muted-foreground))`,
                               }}
                             />
                           )}

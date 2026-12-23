@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { parseSyncError } from "@/lib/sync-error";
+import { useSyncErrorText } from "@/lib/sync-error-text";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { startSync, submitSyncOtp } from "@/lib/api";
@@ -40,7 +40,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [syncing, setSyncing] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [providers, setProviders] = useState<string[]>([]);
   const [rows, setRows] = useState<ProviderRow[]>([]);
   const [stage, setStage] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -51,17 +50,21 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [aiWarning, setAiWarning] = useState<string | null>(null);
   const syncingRef = useRef(false);
-  const awaitingOtpRef = useRef<Set<string>>(new Set());
+  const failedRef = useRef(false);
+  const [watching, setWatching] = useState<number | null>(null);
+  const errorText = useSyncErrorText();
 
   useEffect(() => {
     if (!done || !dialogOpen) return;
-    if (aiWarning) return;
+    // A failure has a reason to read, and a picture being watched shouldn't vanish.
+    if (aiWarning || failedRef.current || watching != null) return;
     const timer = setTimeout(() => setDialogOpen(false), 3500);
     return () => clearTimeout(timer);
-  }, [done, dialogOpen, aiWarning]);
+  }, [done, dialogOpen, aiWarning, watching]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
+    setWatching(null);
   }, []);
 
   const handleSubmitOtp = useCallback(
@@ -81,83 +84,48 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       if (syncingRef.current) return;
       syncingRef.current = true;
       setSyncing(true);
-      setProviders([]);
       setRows([]);
       setStage(null);
       setDone(false);
       setSummary(null);
       setAiWarning(null);
       setDialogOpen(true);
-      awaitingOtpRef.current = new Set();
+      failedRef.current = false;
+      setWatching(null);
 
       startSync(credentialId, (event) => {
+        const credentialId = event.data.credentialId as number;
+        const patch = (change: Partial<ProviderRow>) =>
+          setRows((prev) => prev.map((r) => (r.credentialId === credentialId ? { ...r, ...change } : r)));
+
         if (event.type === "plan") {
-          const list = (event.data.providers as string[]) ?? [];
-          setProviders(list);
-          setRows(
-            list.map((p) => ({ provider: p, status: "idle", added: 0, updated: 0 }))
-          );
-        } else if (event.type === "provider-start") {
-          const provider = event.data.provider as string;
-          setRows((prev) =>
-            prev.map((r) =>
-              r.provider === provider ? { ...r, status: "running" } : r
-            )
-          );
-        } else if (event.type === "provider-2fa-needed") {
-          const provider = event.data.provider as string;
-          const syncRunId = event.data.syncRunId as number;
-          awaitingOtpRef.current.add(provider);
-          setRows((prev) =>
-            prev.map((r) =>
-              r.provider === provider
-                ? { ...r, status: "awaiting-otp", syncRunId }
-                : r
-            )
-          );
-        } else if (event.type === "provider-2fa-submitted") {
-          const provider = event.data.provider as string;
-          awaitingOtpRef.current.delete(provider);
-          setRows((prev) =>
-            prev.map((r) =>
-              r.provider === provider ? { ...r, status: "running" } : r
-            )
-          );
-        } else if (event.type === "provider-2fa-manual") {
-          const provider = event.data.provider as string;
-          setRows((prev) =>
-            prev.map((r) =>
-              r.provider === provider ? { ...r, status: "manual-2fa" } : r
-            )
-          );
-        } else if (event.type === "provider-done") {
-          const provider = event.data.provider as string;
-          const ok = event.data.ok as boolean;
-          const added = (event.data.added as number) ?? 0;
-          const updated = (event.data.updated as number) ?? 0;
-          const errorMessage = parseSyncError(
-            event.data.errorMessage as string | undefined
-          )?.summary;
-          awaitingOtpRef.current.delete(provider);
-          setRows((prev) =>
-            prev.map((r) =>
-              r.provider === provider
-                ? {
-                    ...r,
-                    status: ok ? "done" : "error",
-                    added,
-                    updated,
-                    errorMessage,
-                  }
-                : r
-            )
-          );
-          if (!ok && errorMessage) {
-            toast.error(`${provider}: ${errorMessage}`, {
-              duration: 8000,
-              closeButton: true,
-            });
+          const logins =
+            (event.data.logins as { credentialId: number; provider: string; label: string }[] | undefined) ?? [];
+          setRows(logins.map((l) => ({ ...l, status: "idle", added: 0, updated: 0 })));
+          if (logins.length === 0) {
+            setDialogOpen(false);
+            toast.info(t("nothingToSync"));
           }
+        } else if (event.type === "provider-start") {
+          patch({ status: "running" });
+          // Someone watching follows along to the next bank.
+          setWatching((w) => (w != null ? credentialId : w));
+        } else if (event.type === "provider-2fa-submitted") {
+          patch({ status: "running" });
+        } else if (event.type === "provider-2fa-needed") {
+          patch({ status: "awaiting-otp", syncRunId: event.data.syncRunId as number });
+        } else if (event.type === "provider-2fa-manual") {
+          patch({ status: "manual-2fa" });
+        } else if (event.type === "provider-done") {
+          const ok = event.data.ok as boolean;
+          const errorMessage = errorText(event.data.errorMessage as string | undefined) ?? undefined;
+          patch({
+            status: ok ? "done" : "error",
+            added: (event.data.added as number) ?? 0,
+            updated: (event.data.updated as number) ?? 0,
+            errorMessage,
+          });
+          if (!ok) failedRef.current = true;
         } else if (event.type === "stage") {
           setStage((event.data.stage as string) ?? null);
         } else if (event.type === "complete") {
@@ -194,7 +162,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
       });
     },
-    [finish, queryClient, t]
+    [finish, queryClient, t, errorText]
   );
 
   const value = useMemo<SyncContextValue>(
@@ -207,12 +175,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       {children}
       <SyncProgressDialog
         open={dialogOpen}
-        providers={providers}
         rows={rows}
         stage={stage}
         done={done}
         summary={summary}
         aiWarning={aiWarning}
+        watching={watching}
+        onWatch={setWatching}
         onClose={closeDialog}
         onSubmitOtp={handleSubmitOtp}
       />

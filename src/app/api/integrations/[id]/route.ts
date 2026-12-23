@@ -1,5 +1,6 @@
 import fs from "fs";
 import { browserProfileDir } from "@/server/scrapers";
+import { dropPreview } from "@/server/sync/preview";
 import { NextResponse } from "next/server";
 import {
   deleteBankCredentials,
@@ -134,6 +135,7 @@ export async function DELETE(
   if (deleteBankCredentials(workspaceId, credentialId)) {
     // The bank's cookies for this login (see browserProfileDir) go with it.
     fs.rmSync(browserProfileDir(credentialId), { recursive: true, force: true });
+    dropPreview(credentialId);
   }
   return NextResponse.json({ success: true });
 }

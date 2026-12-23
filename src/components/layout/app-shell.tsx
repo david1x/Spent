@@ -13,19 +13,22 @@ import { AppSidebar } from "./app-sidebar";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { AmountsToggle } from "./amounts-toggle";
 import { ScopePicker } from "./scope-picker";
+import { QuickAddButton, QuickAddProvider } from "@/components/manual/quick-add";
 import { ViewOnlyBadge } from "@/components/sharing/view-only-badge";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider>
       <SyncProvider>
+        <QuickAddProvider>
         <AppSidebar />
-        {/* Room for the fixed bottom tab bar on phones and tablets. min-w-0
+        {/* Room for the fixed bottom tab bar and "+" button on phones and tablets. min-w-0
             so long, truncated text can't widen the page past the screen. */}
-        <SidebarInset className="min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <SidebarInset className="min-w-0 pb-[calc(8rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </SidebarInset>
         <MobileTabBar />
+        </QuickAddProvider>
       </SyncProvider>
     </SidebarProvider>
   );
@@ -36,6 +39,7 @@ export function PageHeader({
   meta,
   actions,
   toolbar,
+  wideActions = false,
 }: {
   title: string;
   /** Secondary context, usually the selected month. */
@@ -47,12 +51,14 @@ export function PageHeader({
    * the title, so the header never runs wider than the screen.
    */
   toolbar?: ReactNode;
+  /** The actions need the room on phones, so the title steps aside like it does for `meta`. */
+  wideActions?: boolean;
 }) {
   const t = useTranslations("nav");
   // On phones the tab bar already says where you are, and a month switcher in
   // the actions repeats `meta`, so a page with meta drops its visible title
   // instead of truncating it. With a toolbar row below there's room for it.
-  const hideTitleOnPhone = Boolean(meta) && !toolbar;
+  const hideTitleOnPhone = (Boolean(meta) || wideActions) && !toolbar;
 
   return (
     <header className="sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur">
@@ -90,6 +96,7 @@ export function PageHeader({
           <ViewOnlyBadge />
           <ScopePicker />
           <AmountsToggle />
+          <QuickAddButton />
           {toolbar ? null : actions}
         </div>
         {toolbar ? (

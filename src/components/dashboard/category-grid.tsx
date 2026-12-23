@@ -84,6 +84,14 @@ export function CategoryGrid({
     { id: "plenty-left", label: t("filterPlentyLeft") },
   ];
 
+  const sortLabels: Record<Sort, string> = {
+    "budgeted-first": t("sortBudgetedFirst"),
+    "most-spent": t("sortMostSpent"),
+    "least-spent": t("sortLeastSpent"),
+    "over-pace": t("sortOverPace"),
+    alphabetical: t("sortAlphabetical"),
+  };
+
   const activeCategories = useMemo(
     () =>
       categories.filter(
@@ -221,14 +229,14 @@ export function CategoryGrid({
           <span>{t("sortLabel")}</span>
           <Select value={sort} onValueChange={(v) => v && setSort(v as Sort)}>
             <SelectTrigger className="h-8 w-[150px] cursor-pointer border-none bg-transparent transition-colors duration-200 hover:bg-secondary hover:text-foreground">
-              <SelectValue />
+              <SelectValue>{(v: Sort) => sortLabels[v]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="budgeted-first">{t("sortBudgetedFirst")}</SelectItem>
-              <SelectItem value="most-spent">{t("sortMostSpent")}</SelectItem>
-              <SelectItem value="least-spent">{t("sortLeastSpent")}</SelectItem>
-              <SelectItem value="over-pace">{t("sortOverPace")}</SelectItem>
-              <SelectItem value="alphabetical">{t("sortAlphabetical")}</SelectItem>
+              {(Object.keys(sortLabels) as Sort[]).map((id) => (
+                <SelectItem key={id} value={id}>
+                  {sortLabels[id]}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>

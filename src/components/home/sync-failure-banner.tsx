@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { translateProviderName } from "@/lib/i18n-data";
 import { parseSyncError } from "@/lib/sync-error";
+import { useSyncErrorText } from "@/lib/sync-error-text";
+import { SyncPreviewButton, useSyncPreviews } from "@/components/sync/sync-preview";
 import { listIntegrations } from "@/lib/api";
 import { useSync } from "@/components/dashboard/sync-button";
 import type { HomeBankHealthItem } from "@/lib/types";
@@ -118,6 +120,8 @@ export function SyncFailureBanner({ items, className }: Props) {
   const tBanks = useTranslations("banks");
   const tDashboard = useTranslations("dashboard");
   const sync = useSync();
+  const errorText = useSyncErrorText();
+  const previews = useSyncPreviews();
   const { isHidden, dismiss, mute } = useBannerSilencing(items);
   const failures = (items ?? []).filter(
     (i) => i.status === "error" && i.lastSyncAt && isToday(i.lastSyncAt) && !isHidden(i)
@@ -163,16 +167,16 @@ export function SyncFailureBanner({ items, className }: Props) {
       )}
       style={{
         background:
-          "color-mix(in oklch, var(--status-heads-up) 14%, var(--card))",
+          "color-mix(in oklab, var(--status-heads-up) 14%, var(--card))",
         borderColor:
-          "color-mix(in oklch, var(--status-heads-up) 40%, var(--border))",
+          "color-mix(in oklab, var(--status-heads-up) 40%, var(--border))",
       }}
     >
       <div
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card"
         style={{
           color:
-            "color-mix(in oklch, var(--status-heads-up) 60%, var(--foreground))",
+            "var(--status-heads-up-ink)",
         }}
       >
         <AlertTriangle className="h-5 w-5" strokeWidth={1.75} />
@@ -191,7 +195,7 @@ export function SyncFailureBanner({ items, className }: Props) {
                 {failures.length > 1 ? (
                   <span className="font-medium text-foreground/80">{name}: </span>
                 ) : null}
-                {parsed?.summary ?? t("fallbackErrorMsg")}
+                {errorText(f.errorMessage) ?? t("fallbackErrorMsg")}
                 {failures.length === 1 && someBanksOk ? ` ${t("othersOk")}` : ""}
                 {parsed?.detail ? (
                   <details className="mt-1.5 text-xs">
@@ -222,6 +226,12 @@ export function SyncFailureBanner({ items, className }: Props) {
       </div>
 
       <div className="flex flex-wrap gap-2 self-start sm:justify-end">
+        {[...previews.values()]
+          .filter((p) => p.status === "failed" && failures.some((f) => f.provider === p.provider))
+          .slice(0, 1)
+          .map((p) => (
+            <SyncPreviewButton key={p.credentialId} preview={p} name={p.label} />
+          ))}
         <Button
           size="sm"
           variant="outline"

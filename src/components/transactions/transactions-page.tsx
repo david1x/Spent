@@ -43,6 +43,7 @@ import {
   toISODay,
 } from "@/lib/period";
 import type { Locale } from "@/i18n/routing";
+import { ManualMatchesCard } from "@/components/manual/matches-card";
 import { useAmountsHidden } from "@/components/layout/amounts-toggle";
 import { useBudgetPeriod } from "@/components/layout/use-budget-period";
 
@@ -71,7 +72,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
   const [custom, setCustom] = useState<{ from: string; to: string } | null>(linkedRange);
   const [search, setSearch] = useState(initial?.search ?? "");
   const [categoryFilter, setCategoryFilter] = useState<number[]>(
-    initial?.categoryId ? [initial.categoryId] : []
+    initial?.categoryId != null ? [initial.categoryId] : []
   );
   // "12" is a whole login, "12:4321" one card under it.
   const [accountFilter, setAccountFilter] = useState<string[]>([]);
@@ -194,6 +195,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
   return (
     <>
       <PageHeader
+        wideActions
         title={t("pageTitle")}
         actions={
           <RangeSelector
@@ -219,6 +221,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
       <div className="space-y-4 p-4 md:p-6 lg:p-8">
         <AINotConnectedBanner />
         <CategoryRequestsCard />
+        <ManualMatchesCard />
 
         <TransactionsToolbar
           search={search}

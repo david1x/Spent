@@ -50,6 +50,10 @@ Key priorities (in order):
 - `src/server/lib/encryption.ts` - AES-256-GCM helpers, auto-generates key file on first use
 - `src/server/lib/dedup.ts` - SHA-256 hash of stable transaction fields
 - `src/server/scrapers/index.ts` - error sanitization, maps provider to CompanyTypes enum
+- `src/server/scrapers/resilient-page.ts` + `element-match.ts` - finds sign-in fields that moved (type, label, text, frames, web components). Sign-in only: never guess at balances or transactions
+- `src/server/scrapers/instrument.ts` - hooks the fallback lookup and the live preview into any of the library's browser scrapers
+- `src/server/sync/preview.ts` - live view of a sync's browser, memory only, owner only
+- `src/server/db/queries/manual.ts` - accounts kept by hand (provider `manual`), typed-in transactions, transfers, splits, merging with the bank's row
 - `src/server/ai/factory.ts` - returns ClaudeProvider, OllamaProvider, or null
 - `src/server/ai/prompts.ts` - the categorization prompt (shared between Claude and Ollama)
 - `src/app/api/sync/route.ts` - SSE streaming sync route
@@ -100,11 +104,9 @@ To reset state: delete `data/spent.db*` and `data/.encryption-key`.
 
 ## Out of scope (for now)
 
-- Budgets and budget alerts
+- Budget alerts
 - Transaction exports (CSV, OFX)
-- Multi-user / auth
-- Mobile app (Phase 2)
-- Hebrew UI (English only for Phase 1)
+- Native mobile app (the web app installs on a phone, see `src/app/app.webmanifest`)
 - Custom categories (only predefined seeded ones for now)
 
 ## Original spec

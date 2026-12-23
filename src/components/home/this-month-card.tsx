@@ -222,7 +222,7 @@ function PaceBar({ data, locale }: { data: HomeThisMonth; locale: Locale }) {
           className="absolute inset-y-0 start-0 rounded-full"
           style={{
             width: `${forecast}%`,
-            backgroundImage: `repeating-linear-gradient(-45deg, color-mix(in oklch, ${hatchColor} 32%, transparent) 0 4px, transparent 4px 8px)`,
+            backgroundImage: `repeating-linear-gradient(-45deg, color-mix(in oklab, ${hatchColor} 32%, transparent) 0 4px, transparent 4px 8px)`,
           }}
         />
         <div

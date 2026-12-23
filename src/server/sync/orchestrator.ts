@@ -10,6 +10,7 @@ import {
 } from "@/server/db/queries/bank-credentials";
 import { getAppSettings } from "@/server/db/queries/settings";
 import { isBankAccountProvider, reconcileCardBills } from "@/server/lib/card-bills";
+import { reconcileWithdrawals } from "@/server/lib/withdrawals";
 import { saveAccountBalances } from "@/server/db/queries/balances";
 import { getLoginHome, listRoutedIn } from "@/server/lib/card-routes";
 import {
@@ -61,6 +62,7 @@ import {
   markSyncHeartbeat,
   markSyncStart,
 } from "@/server/sync/activity";
+import { addPreviewStep, closePreview, openPreview } from "@/server/sync/preview";
 import type { CardScope, ScrapeResult } from "@/server/scrapers/types";
 
 export type SyncEventSender = (
@@ -140,6 +142,7 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
   } = args;
 
   if (supportsProgrammaticTwoFactor(provider)) {
+    addPreviewStep(credentialId, "noBrowser");
     const existingToken = credentials.otpLongTermToken;
     if (existingToken) {
       const withToken = await scrapeOneZeroWithToken({
@@ -178,19 +181,23 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
       phoneNumber: credentials.phoneNumber,
       startDate,
       awaitOtp: async () => {
+        addPreviewStep(credentialId, "codeNeeded");
         send("provider-2fa-needed", {
           workspaceId,
           workspaceName,
           provider,
+          credentialId,
           syncRunId,
         });
         return bridge.wait();
       },
       onOtpSubmitted: () => {
+        addPreviewStep(credentialId, "codeSent");
         send("provider-2fa-submitted", {
           workspaceId,
           workspaceName,
           provider,
+          credentialId,
           syncRunId,
         });
       },
@@ -213,6 +220,7 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
       workspaceId,
       workspaceName,
       provider,
+      credentialId,
     });
   }
 
@@ -227,11 +235,15 @@ async function runScrapeForProvider(args: RunScrapeArgs): Promise<ScrapeResult> 
     askForCode: interactive
       ? () => {
           const bridge = registerOtpRequest(syncRunId, workspaceId, provider);
-          send("provider-2fa-needed", { workspaceId, workspaceName, provider, syncRunId });
+          addPreviewStep(credentialId, "codeNeeded");
+          send("provider-2fa-needed", { workspaceId, workspaceName, provider, credentialId, syncRunId });
           return bridge.wait();
         }
       : undefined,
-    onCodeSubmitted: () => send("provider-2fa-submitted", { workspaceId, workspaceName, provider, syncRunId }),
+    onCodeSubmitted: () => {
+      addPreviewStep(credentialId, "codeSent");
+      send("provider-2fa-submitted", { workspaceId, workspaceName, provider, credentialId, syncRunId });
+    },
   });
 }
 
@@ -321,7 +333,8 @@ async function syncOneCredential(
   );
   const manualTwoFactor = getRequiresManualTwoFactor(workspaceId, meta.id);
 
-  let result: ScrapeResult;
+  let result: ScrapeResult | undefined;
+  openPreview({ credentialId: meta.id, provider, label: meta.label });
   try {
     result = await runScrapeForProvider({
       workspaceId,
@@ -346,6 +359,7 @@ async function syncOneCredential(
     throw err;
   } finally {
     cancelOtpRequest(syncRunId, "Scrape completed");
+    closePreview(meta.id, result?.success === true);
   }
 
   if (!result.success) {
@@ -429,9 +443,11 @@ function listSyncTargets(workspaceId: number): SyncTarget[] {
     if (home && meta) targets.push({ meta, homeWorkspaceId: home.workspaceId });
   }
   // Paused banks block automated sign-in; their rows arrive by file import.
-  return targets.filter(
-    (t) => !BANK_PROVIDERS.find((b) => b.id === t.meta.provider)?.syncPaused
-  );
+  // Accounts kept by hand have nothing to sign in to.
+  return targets.filter((t) => {
+    const info = BANK_PROVIDERS.find((b) => b.id === t.meta.provider);
+    return !info?.syncPaused && !info?.manual;
+  });
 }
 
 export async function syncWorkspace(
@@ -483,6 +499,7 @@ export async function syncWorkspace(
     workspaceId,
     workspaceName,
     providers: credsToSync.map((c) => c.provider),
+    logins: credsToSync.map((c) => ({ credentialId: c.id, provider: c.provider, label: c.label })),
     total: credsToSync.length,
   });
 
@@ -605,6 +622,7 @@ export async function syncWorkspace(
   );
   let categorized = ownCategorized;
   let aiWarning = ownWarning;
+  linkWithdrawals(workspaceId);
 
   // Cards routed to other workspaces wrote rows there. Give those workspaces
   // the same card bill matching and categorizing, without waiting for their
@@ -619,6 +637,7 @@ export async function syncWorkspace(
     }
     const otherName = getWorkspace(otherId)?.name ?? `Workspace ${otherId}`;
     const other = await categorizeWorkspace(otherId, otherName, send);
+    linkWithdrawals(otherId);
     categorized += other.categorized;
     aiWarning = aiWarning ?? other.aiWarning;
   }
@@ -634,6 +653,15 @@ export async function syncWorkspace(
   };
 }
 
+/** Cash withdrawals to the wallet. After categorizing, which recognizes some of them. */
+function linkWithdrawals(workspaceId: number): void {
+  try {
+    reconcileWithdrawals(workspaceId);
+  } catch (err) {
+    console.error("[sync] linking cash withdrawals failed:", err);
+  }
+}
+
 /**
  * What a sync does after inserting rows, for rows that came from a file:
  * match card bills, then categorize. Categorizing can take minutes with a
@@ -646,12 +674,14 @@ export function finishImportedRows(workspaceIds: number[]): void {
     } catch (err) {
       console.error("[import] card bill reconciliation failed:", err);
     }
+    linkWithdrawals(id);
   }
   void (async () => {
     for (const id of workspaceIds) {
       const name = getWorkspace(id)?.name ?? `Workspace ${id}`;
       try {
         await categorizeWorkspace(id, name, NOOP_SEND);
+        linkWithdrawals(id);
       } catch (err) {
         console.error("[import] categorization failed:", err);
       }

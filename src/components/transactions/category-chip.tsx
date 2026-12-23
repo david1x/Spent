@@ -22,7 +22,7 @@ interface CategoryChipProps {
 
 // Text mixed toward the foreground keeps 4.5:1 contrast on the tinted
 // background in both themes; the raw hue stays in the dot.
-const AMBER_INK = "color-mix(in oklch, var(--status-heads-up) 55%, var(--foreground))";
+const AMBER_INK = "var(--status-heads-up-ink)";
 
 export function CategoryChip({
   variant,
@@ -93,8 +93,8 @@ export function CategoryChip({
     <span
       className={cn(base, className)}
       style={{
-        backgroundColor: `color-mix(in oklch, ${color} 18%, var(--card))`,
-        color: `color-mix(in oklch, ${color} 45%, var(--foreground))`,
+        backgroundColor: `color-mix(in oklab, ${color} 18%, var(--card))`,
+        color: `color-mix(in oklab, ${color} 45%, var(--foreground))`,
       }}
     >
       <span

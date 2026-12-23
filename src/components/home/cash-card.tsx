@@ -3,14 +3,18 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Pencil } from "lucide-react";
 import type { Locale } from "@/i18n/routing";
 import { getCash } from "@/lib/api";
-import type { CashAccount, CashEvent } from "@/lib/cash-types";
+import type { AccountWithoutBalance, CashAccount, CashEvent } from "@/lib/cash-types";
 import { accountTailText } from "@/lib/account-tail";
 import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { useAccess } from "@/components/access-provider";
+import { translateProviderName } from "@/lib/i18n-data";
 import { CardShell, CardSkeleton } from "./card-shell";
 import { bcpFor, formatWhole, parseLocalDate } from "./home-format";
+import { SetBalanceDialog, type BalanceTarget } from "./set-balance-dialog";
 
 const SHOWN_EVENTS = 6;
 const SHOWN_ACCOUNTS = 4;
@@ -31,18 +35,18 @@ export function CashCard() {
   if (isLoading) return <CardSkeleton label={t("label")} height={220} />;
   if (!data) return null;
   const hasBalance = data.accounts.length > 0;
-  if (!data.hasBank && data.events.length + data.later.length === 0) return null;
+  const showAccounts = data.hasBank || hasBalance;
+  if (!showAccounts && data.events.length + data.later.length === 0) return null;
 
   return (
-    <CardShell label={data.hasBank ? t("label") : t("labelCards")}>
+    <CardShell label={showAccounts ? t("labelAccounts") : t("labelCards")}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-8">
-        {data.hasBank ? (
+        {showAccounts ? (
           <Balance
             accounts={data.accounts}
             available={data.available}
             savings={data.savings}
-            asOf={data.asOf}
-            hasBalance={hasBalance}
+            withoutBalance={data.withoutBalance}
           />
         ) : null}
         <Timeline
@@ -51,7 +55,7 @@ export function CashCard() {
           periodEnd={data.periodEnd}
           projected={hasBalance ? data.projected : null}
           projectedAfterLater={hasBalance ? data.projectedAfterLater : null}
-          wide={!data.hasBank}
+          wide={!showAccounts}
         />
       </div>
     </CardShell>
@@ -62,50 +66,75 @@ function Balance({
   accounts,
   available,
   savings,
-  asOf,
-  hasBalance,
+  withoutBalance,
 }: {
   accounts: CashAccount[];
   available: number;
   savings: number;
-  asOf: string | null;
-  hasBalance: boolean;
+  withoutBalance: AccountWithoutBalance[];
 }) {
   const t = useTranslations("home.cash");
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const [showAll, setShowAll] = useState(false);
 
-  if (!hasBalance) {
-    return <p className="text-sm text-muted-foreground text-pretty">{t("noBalance")}</p>;
-  }
+  const tBanks = useTranslations("banks");
+  const { readOnly } = useAccess();
+  const [target, setTarget] = useState<BalanceTarget | null>(null);
+  const nameOf = (a: { provider: string; label: string | null }) =>
+    a.label?.trim() || translateProviderName(a.provider, a.provider, tBanks);
+  const when = (a: CashAccount) => format.relativeTime(sqliteDate(a.updatedAt), new Date());
   const shown = showAll ? accounts : accounts.slice(0, SHOWN_ACCOUNTS);
   return (
     <div className="min-w-0">
-      <div className="font-serif text-[2.25rem] leading-none tabular-nums">
-        <bdi dir="ltr">
-          {available < 0 ? "−" : ""}
-          {formatWhole(available, locale)}
-        </bdi>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {asOf ? t("asOf", { when: format.relativeTime(sqliteDate(asOf), new Date()) }) : null}
-        {savings > 0 ? ` · ${t("savingsLine", { amount: formatWhole(savings, locale) })}` : null}
-      </p>
+      {accounts.length > 0 ? (
+        <div className="font-serif text-[2.25rem] leading-none tabular-nums">
+          <bdi dir="ltr">
+            {available < 0 ? "−" : ""}
+            {formatWhole(available, locale)}
+          </bdi>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground text-pretty">{t("noBalance")}</p>
+      )}
+      {savings > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("savingsLine", { amount: formatWhole(savings, locale) })}
+        </p>
+      ) : null}
       <ul className="mt-4 divide-y divide-border border-t border-border text-[13px]">
         {shown.map((a) => (
           <li key={`${a.credentialId}-${a.accountNumber}`} className="flex items-center gap-2 py-2">
             <span className="min-w-0 flex-1 truncate">
-              <bdi>{a.label?.trim() || a.provider}</bdi>
-              <span className="ms-1.5 text-[11.5px] text-muted-foreground tabular-nums">
-                <bdi dir="ltr">{accountTailText(a.accountNumber)}</bdi>
-              </span>
+              <bdi>{nameOf(a)}</bdi>
+              {a.manual ? null : (
+                <span className="ms-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+                  <bdi dir="ltr">{accountTailText(a.accountNumber)}</bdi>
+                </span>
+              )}
               {a.savings ? (
                 <span className="ms-1.5 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium text-muted-foreground">
                   {t("savingsTag")}
                 </span>
               ) : null}
+              {/* Each account says how old its number is; one date for all hid which was stale. */}
+              <span className={cn("block truncate text-[11.5px]", a.stale ? "text-status-heads-up-ink" : "text-muted-foreground")}>
+                {a.manual ? t("manualTag") : t(a.byUser ? "byUser" : "updatedWhen", { when: when(a) })}
+              </span>
             </span>
+            {a.manual || readOnly || a.currency !== "ILS" || !(a.byUser || a.stale) ? null : (
+              <button
+                type="button"
+                title={t("changeBalance", { account: nameOf(a) })}
+                aria-label={t("changeBalance", { account: nameOf(a) })}
+                onClick={() =>
+                  setTarget({ credentialId: a.credentialId, accountNumber: a.accountNumber, name: nameOf(a), balance: a.balance })
+                }
+                className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Pencil className="size-3.5" aria-hidden />
+              </button>
+            )}
             <span className={cn("shrink-0 text-end tabular-nums", a.savings && "text-muted-foreground")}>
               <bdi dir="ltr">
                 {a.balance < 0 ? "−" : ""}
@@ -119,7 +148,25 @@ function Balance({
             </span>
           </li>
         ))}
+        {withoutBalance.map((a) => (
+          <li key={`none-${a.credentialId}`} className="flex items-center gap-2 py-2">
+            <span className="min-w-0 flex-1 truncate">
+              <bdi>{nameOf(a)}</bdi>
+              <span className="block text-[11.5px] text-muted-foreground">{t("noBalanceRow")}</span>
+            </span>
+            {readOnly ? null : (
+              <button
+                type="button"
+                onClick={() => setTarget({ credentialId: a.credentialId, name: nameOf(a) })}
+                className="shrink-0 rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t("setBalance")}
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
+      <SetBalanceDialog target={target} onClose={() => setTarget(null)} />
       {accounts.length > SHOWN_ACCOUNTS ? (
         <button
           type="button"

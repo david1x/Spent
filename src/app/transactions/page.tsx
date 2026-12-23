@@ -20,7 +20,7 @@ const SEGMENTS = ["all", "spending", "counted_income", "not_counted"] as const;
 
 /**
  * Links from elsewhere (Insights) open the list pre-filtered:
- * ?search=…&from=YYYY-MM-DD&to=YYYY-MM-DD&category=12, or ?review=1 for the review queue
+ * ?search=…&from=YYYY-MM-DD&to=YYYY-MM-DD&category=12 (0 for none yet), or ?review=1 for the review queue
  */
 export default async function Transactions({
   searchParams,
@@ -39,7 +39,7 @@ export default async function Transactions({
     search: one(sp.search)?.slice(0, 200),
     from: from && DAY.test(from) ? from : undefined,
     to: to && DAY.test(to) ? to : undefined,
-    categoryId: Number.isInteger(category) && category > 0 ? category : undefined,
+    categoryId: one(sp.category) && Number.isInteger(category) && category >= 0 ? category : undefined,
     review: one(sp.review) === "1" || undefined,
     segment: SEGMENTS.find((s) => s === one(sp.segment)),
   };

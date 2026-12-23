@@ -90,13 +90,13 @@ function DangerZone() {
 
   return (
     <>
-      <div className="rounded-2xl border border-[color-mix(in_oklch,var(--status-over)_30%,transparent)] bg-[color-mix(in_oklch,var(--status-over)_6%,var(--card))] p-6">
+      <div className="rounded-2xl border border-[color-mix(in_oklab,var(--status-over)_30%,transparent)] bg-[color-mix(in_oklab,var(--status-over)_6%,var(--card))] p-6">
         <div className="flex items-start gap-3">
           <div
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             style={{
               background:
-                "color-mix(in oklch, var(--status-over) 14%, transparent)",
+                "color-mix(in oklab, var(--status-over) 14%, transparent)",
             }}
           >
             <AlertTriangle
@@ -116,7 +116,7 @@ function DangerZone() {
             className="shrink-0 gap-1.5"
             style={{
               borderColor:
-                "color-mix(in oklch, var(--status-over) 40%, transparent)",
+                "color-mix(in oklab, var(--status-over) 40%, transparent)",
               color: "var(--status-over)",
             }}
             onClick={() => setConfirmOpen(true)}
@@ -142,7 +142,7 @@ function DangerZone() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{
                 background:
-                  "color-mix(in oklch, var(--status-over) 14%, transparent)",
+                  "color-mix(in oklab, var(--status-over) 14%, transparent)",
               }}
             >
               <AlertTriangle

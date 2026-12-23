@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactElement } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,6 +10,10 @@ import { getBudgets, updateBudget, updateCategoryBudgetMode } from "@/lib/api";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import type { Budget } from "@/lib/types";
+import type { Locale } from "@/i18n/routing";
 import { useAccess } from "@/components/access-provider";
 
 /**
@@ -20,16 +25,21 @@ export function BudgetEditPopover({
   categoryId,
   categoryName,
   amount,
+  rollup = false,
   trigger,
   align = "end",
 }: {
   categoryId: number;
   categoryName: string;
-  /** Current monthly budget; 0 or null when there is none. */
+  /** Budget on show; 0 or null when there is none. The editor reads the stored one. */
   amount: number | null;
+  /** The amount on show is the sum of the subcategories. */
+  rollup?: boolean;
   trigger: ReactElement;
   align?: "start" | "center" | "end";
 }) {
+  const t = useTranslations("budgetEdit");
+  const locale = useLocale() as Locale;
   const [open, setOpen] = useState(false);
   const { readOnly, ownerName } = useAccess();
   if (readOnly) {
@@ -41,10 +51,10 @@ export function BudgetEditPopover({
         <PopoverTrigger render={trigger} />
         <PopoverContent align={align} className="w-64 p-3 text-sm">
           <div className="font-medium">
-            {categoryName}: {formatCurrency(amount)}
+            <bdi>{categoryName}</bdi>: {formatCurrency(amount, "ILS", locale)}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {ownerName ? `Only ${ownerName} can change budgets.` : "Only the owner can change budgets."}
+            {ownerName ? t("onlyOwnerNamed", { owner: ownerName }) : t("onlyOwner")}
           </p>
         </PopoverContent>
       </Popover>
@@ -56,10 +66,10 @@ export function BudgetEditPopover({
       <PopoverContent align={align} className="w-72 p-4">
         {/* Remounted on each open so the field starts from the saved amount. */}
         {open ? (
-          <BudgetForm
+          <BudgetEditor
             categoryId={categoryId}
             categoryName={categoryName}
-            amount={amount}
+            rollup={rollup}
             onDone={() => setOpen(false)}
           />
         ) : null}
@@ -79,35 +89,45 @@ export function BudgetEditDialog({
   category: { id: number; name: string } | null;
   onClose: () => void;
 }) {
-  const { data: budgets } = useQuery({
-    queryKey: ["budgets"],
-    queryFn: getBudgets,
-    enabled: category !== null,
-  });
-  const amount = budgets?.find((b) => b.categoryId === category?.id)?.monthlyAmount ?? null;
+  const t = useTranslations("budgetEdit");
   return (
     <Dialog open={category !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
-        <DialogTitle className="sr-only">{category ? `${category.name} budget` : "Budget"}</DialogTitle>
-        {category && budgets ? (
-          <BudgetForm key={category.id} categoryId={category.id} categoryName={category.name} amount={amount} onDone={onClose} />
+        <DialogTitle className="sr-only">{category ? t("title", { name: category.name }) : t("dialogTitle")}</DialogTitle>
+        {category ? (
+          <BudgetEditor key={category.id} categoryId={category.id} categoryName={category.name} onDone={onClose} />
         ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function BudgetForm({
-  categoryId,
-  categoryName,
-  amount,
-  onDone,
-}: {
+interface EditorProps {
   categoryId: number;
   categoryName: string;
-  amount: number | null;
+  rollup?: boolean;
   onDone: () => void;
-}) {
+}
+
+/** Starts from the stored budget, since the one on show may include what carried over. */
+function BudgetEditor(props: EditorProps) {
+  const { data: budgets } = useQuery({ queryKey: ["budgets"], queryFn: getBudgets });
+  if (!budgets) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-9" />
+        <Skeleton className="h-9" />
+      </div>
+    );
+  }
+  return <BudgetForm {...props} budget={budgets.find((b) => b.categoryId === props.categoryId)} />;
+}
+
+function BudgetForm({ categoryId, categoryName, rollup, budget, onDone }: EditorProps & { budget: Budget | undefined }) {
+  const t = useTranslations("budgetEdit");
+  const locale = useLocale() as Locale;
+  const amount = budget?.monthlyAmount ?? null;
+  const [rollover, setRollover] = useState(budget?.rollover ?? false);
   const queryClient = useQueryClient();
   const has = amount != null && amount > 0;
   const [draft, setDraft] = useState(has ? String(Math.round(amount * 100) / 100) : "");
@@ -120,16 +140,16 @@ function BudgetForm({
     try {
       // A tracking-only category ignores its budget, so setting one budgets it.
       if (next != null && next > 0) await updateCategoryBudgetMode(categoryId, "budgeted");
-      await updateBudget(categoryId, next != null && next > 0 ? next : null);
+      await updateBudget(categoryId, next != null && next > 0 ? next : null, next != null && next > 0 ? rollover : undefined);
       void queryClient.invalidateQueries();
       toast.success(
         next != null && next > 0
-          ? `${categoryName} budget set to ${formatCurrency(next)} a month`
-          : `${categoryName} has no budget now`
+          ? t("saved", { name: categoryName, amount: formatCurrency(next, "ILS", locale) })
+          : t("removed", { name: categoryName })
       );
       onDone();
     } catch {
-      toast.error("Couldn't save the budget.");
+      toast.error(t("failed"));
     } finally {
       setSaving(false);
     }
@@ -151,9 +171,9 @@ function BudgetForm({
     >
       <div>
         <div className="text-sm font-medium">
-          <bdi>{categoryName}</bdi> budget
+          {t("title", { name: categoryName })}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">How much to spend on it each month.</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{rollup && !has ? t("rollupHint") : t("hint")}</p>
       </div>
       <label className="flex items-center gap-2 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
         <span className="text-sm text-muted-foreground">₪</span>
@@ -164,8 +184,8 @@ function BudgetForm({
           step="any"
           autoFocus
           value={draft}
-          placeholder="No budget"
-          aria-label={`Monthly budget for ${categoryName}`}
+          placeholder={t("none")}
+          aria-label={t("inputLabel", { name: categoryName })}
           aria-invalid={invalid}
           onChange={(e) => setDraft(e.target.value)}
           className={cn(
@@ -173,18 +193,25 @@ function BudgetForm({
             invalid && "text-destructive"
           )}
         />
-        <span className="shrink-0 text-xs text-muted-foreground">/ month</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{t("perMonth")}</span>
+      </label>
+      <label className="flex cursor-pointer items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-[13px] font-medium">{t("rollover")}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground text-pretty">{t("rolloverHint")}</span>
+        </span>
+        <Switch checked={rollover} onCheckedChange={setRollover} disabled={saving} className="mt-0.5" />
       </label>
       <div className="flex items-center justify-between gap-2">
         {has ? (
           <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => void save(null)}>
-            Remove budget
+            {t("remove")}
           </Button>
         ) : (
           <span />
         )}
         <Button type="submit" size="sm" disabled={saving || invalid}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("saving") : t("save")}
         </Button>
       </div>
     </form>

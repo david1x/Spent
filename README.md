@@ -127,7 +127,7 @@ Once you correct an AI categorization, Spent remembers: the same merchant goes t
 <td valign="top">
 
 ### 🌓 Light & dark theme
-Polished buttercream-and-sage palette in light mode, warm charcoal in dark. System-aware by default.
+Clean cool grays with a teal accent in light mode, deep slate in dark. System-aware by default.
 
 </td>
 <td valign="top">
@@ -140,6 +140,26 @@ Native companion in your menu bar (macOS) or notification area (Windows). Status
 
 ### 📅 Multi-month history
 Pull up to 3 months of transactions per sync (configurable). Most banks support 12 months total.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ➕ Add it yourself
+A **+** on every screen for cash and anything the bank hasn't reported. Keep a cash wallet with a starting balance, move money between accounts, split one purchase between categories. When the bank reports the same purchase later, Spent offers to merge the two.
+
+</td>
+<td valign="top">
+
+### 💰 What I have left
+One number for what's left to spend, with last month's leftover carried over (or not, it's a switch). Category budgets can carry over too.
+
+</td>
+<td valign="top">
+
+### 👀 Watch a sync
+See the hidden browser live inside the app, step by step, and the last picture when a bank stops it. When a bank moves its sign-in fields, Spent looks for them in other places before giving up.
 
 </td>
 </tr>
@@ -312,6 +332,10 @@ Spent has no sign-in by default, because on your own computer there is nothing t
 - Set `SPENT_AUTH_REQUIRED=1` (there's a commented line in `docker-compose.yml`) so even a fresh install asks you to create the sign-in before anything else, including setup and restore.
 - Locked out (forgot the password, or lost your phone and recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
 
+### On your phone
+
+Open Spent over HTTPS (see above) and choose **Install app** or **Add to Home Screen** in the phone's browser. Phones don't install from a plain `http://` address, so `127.0.0.1` on your computer isn't enough. Long-press the icon on Android to add a transaction right away.
+
 ### Sharing with someone
 
 With sign-in on, **Settings → Sharing** makes an invite link for the workspaces you pick. The person who opens it creates their own name and password (and, if they want, an authenticator code), and from then on sees those workspaces read-only: transactions, budgets, insights. They can't sync, edit, set budgets, see bank logins or open Settings; the server enforces that, not just the screens.
@@ -437,6 +461,7 @@ spent/
 - **Linux: "systemd user instance not available"** → `loginctl enable-linger $USER`.
 - **Windows: hosts edit fails / `spent.localhost` doesn't resolve** → re-run install from an elevated PowerShell (Win+X → "Terminal (Admin)") so it can edit `C:\Windows\System32\drivers\etc\hosts`. After the edit, the installer flushes the DNS cache automatically; if you edited hosts manually, run `ipconfig /flushdns`. `http://127.0.0.1:41234` always works as a fallback.
 - **One Zero shows "Sync paused"** → its firewall blocks the scraper for now. Export your transactions from the One Zero app and use **Import file** on its row in **Settings → Bank accounts**.
+- **A sync stopped** → press **See where it stopped** next to the bank in **Settings → Bank accounts**. It shows the last thing on the bank's page and the steps before it. The picture is kept in memory until the next sync of that bank or a restart, never on disk.
 - **An Isracard card is missing** → open the Isracard connection and press **Check for cards**. Cards that are switched off there are left out of every sync.
 - **Bank scrape fails with "Cloudflare"** → temporarily run with `SPENT_DISABLE_CHROMIUM_SANDBOX=1` to let Puppeteer use a real Chrome profile.
 

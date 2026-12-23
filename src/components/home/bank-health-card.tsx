@@ -4,7 +4,7 @@ import { useAccess } from "@/components/access-provider";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { parseSyncError } from "@/lib/sync-error";
+import { useSyncErrorText } from "@/lib/sync-error-text";
 import { formatLastSync } from "@/lib/formatters";
 import { translateProviderName, useFormatterLabels } from "@/lib/i18n-data";
 import { BANK_PROVIDERS, type HomeBankHealthItem } from "@/lib/types";
@@ -47,6 +47,7 @@ export function BankHealthCard({ items }: Props) {
 
 function Row({ item }: { item: HomeBankHealthItem }) {
   const t = useTranslations("home");
+  const errorText = useSyncErrorText();
   const tBanks = useTranslations("banks");
   const labels = useFormatterLabels();
   const { provider, providerName, status, lastSyncAt, lastSuccessAt, errorMessage } = item;
@@ -80,7 +81,7 @@ function Row({ item }: { item: HomeBankHealthItem }) {
   return (
     <Link
       href="/settings/bank"
-      title={parseSyncError(errorMessage)?.summary}
+      title={errorText(errorMessage) ?? undefined}
       className="-mx-2 grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-lg px-2 py-2 outline-none transition-colors hover:bg-accent/40 focus-visible:bg-accent/50"
     >
       <ProviderBadge

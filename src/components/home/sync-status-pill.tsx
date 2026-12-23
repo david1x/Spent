@@ -254,7 +254,7 @@ function BankStatusList({ items }: { items: HomeBankHealthItem[] | null }) {
                 className={cn(
                   "shrink-0 text-end",
                   item.status === "error" || item.status === "stale"
-                    ? "font-medium text-[color-mix(in_oklch,var(--status-heads-up)_60%,var(--foreground))]"
+                    ? "font-medium text-[var(--status-heads-up-ink)]"
                     : "text-muted-foreground"
                 )}
               >

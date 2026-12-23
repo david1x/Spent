@@ -202,7 +202,7 @@ function CategoryCell({
       style={{
         borderColor: filled ? accent : "var(--border)",
         background: filled
-          ? `color-mix(in oklch, ${category.color} 10%, var(--card))`
+          ? `color-mix(in oklab, ${category.color} 10%, var(--card))`
           : undefined,
       }}
     >
@@ -249,10 +249,9 @@ function tint(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
+// Keeps the hue vivid: orange darkened the usual way turns brown.
 function shade(hex: string): string {
-  const { r, g, b } = parseHex(hex);
-  const factor = 0.78;
-  return `rgb(${Math.round(r * factor)}, ${Math.round(g * factor)}, ${Math.round(b * factor)})`;
+  return `oklch(from ${hex} calc(l * 0.9) calc(c * 1.15) h)`;
 }
 
 function parseHex(hex: string): { r: number; g: number; b: number } {
