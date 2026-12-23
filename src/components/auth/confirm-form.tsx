@@ -5,11 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Loader2, Usb } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listSecurityKeys, proveWithKey, type Proof } from "@/lib/auth-api";
 import { keysBlockedBy } from "@/lib/webauthn";
-import { CodeInput, codeReady, useAuthErrorMessage } from "./auth-fields";
+import { AccountPassword, CodeInput, codeReady, useAuthErrorMessage } from "./auth-fields";
 import { ErrorLine } from "./enroll-flow";
 
 type Method = "key" | "app" | "recovery";
@@ -78,19 +77,7 @@ export function ConfirmForm({
       }}
     >
       {askPassword ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-password`} className="text-xs text-muted-foreground">
-            {t("password")}
-          </Label>
-          <Input
-            id={`${id}-password`}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            autoFocus
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        <AccountPassword id={`${id}-password`} value={password} onChange={setPassword} autoFocus />
       ) : null}
       {!needed ? null : method === "key" ? (
         <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">

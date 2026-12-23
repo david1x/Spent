@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SettingCard } from "@/components/settings/section-shell";
-import { useAuthErrorMessage } from "@/components/auth/auth-fields";
+import { AccountPassword, useAuthErrorMessage } from "@/components/auth/auth-fields";
 import { ConfirmForm } from "@/components/auth/confirm-form";
 import { CodesStep, ErrorLine } from "@/components/auth/enroll-flow";
 import {
@@ -219,23 +219,24 @@ function AddKey({
         if (password && !add.isPending) add.mutate();
       }}
     >
+      <AccountPassword id="key-password" value={password} onChange={setPassword} autoFocus />
       <div className="space-y-1.5">
         <Label htmlFor="key-name" className="text-xs text-muted-foreground">
           {t("name")}
         </Label>
-        <Input id="key-name" dir="auto" maxLength={MAX_NAME} value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="key-password" className="text-xs text-muted-foreground">
-          {tAuth("password")}
-        </Label>
+        {/* Not a sign-in name, so password managers should leave it alone. */}
         <Input
-          id="key-password"
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          id="key-name"
+          name="key-label"
+          dir="auto"
+          autoComplete="off"
+          data-bwignore="true"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          maxLength={MAX_NAME}
+          placeholder={suggested}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
         />
       </div>
       {add.isPending ? (

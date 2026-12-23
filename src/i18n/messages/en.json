@@ -1849,7 +1849,8 @@
       "too_many_keys": "That's the most keys an account can have. Remove one first.",
       "key_cancelled": "The key wasn't touched in time, or the window was closed. Try again.",
       "key_already_added": "This key is already on your account.",
-      "key_failed": "The browser couldn't use this key. Try again, or another key."
+      "key_failed": "The browser couldn't use this key. Try again, or another key.",
+      "wrong_password": "Wrong password. Type the one you sign in to Spent with."
     },
     "recovery": {
       "copy": "Copy",
@@ -1975,7 +1976,8 @@
       "twoFactorRemoveHintKeys": "Confirm it's you. After this your security key is your second step.",
       "twoFactorRemovedKeys": "The authenticator app is off. Your security key still protects the account.",
       "keyConfirmHint": "You'll be asked to touch your security key.",
-      "keyTouchNow": "Touch your security key now."
+      "keyTouchNow": "Touch your security key now.",
+      "accountPassword": "Your Spent password"
     },
     "keys": {
       "title": "Security keys",
@@ -1983,10 +1985,10 @@
       "none": "No security key yet.",
       "addSpare": "One key is on. A second one, kept somewhere safe, saves you if you lose the first.",
       "add": "Add a security key",
-      "addHint": "Have the key ready. After you press Continue, the browser asks you to plug it in and touch it.",
+      "addHint": "First your Spent password (not the key's PIN), to make sure it's you. After Continue, the browser asks you to plug the key in and touch it.",
       "added": "The security key is on. You'll be asked for it at the next sign-in.",
       "codesHint": "The key is added. One last thing: your recovery codes.",
-      "name": "Name for the key",
+      "name": "Name for the key (optional)",
       "rename": "Rename the key",
       "renameHint": "A name that helps you tell your keys apart.",
       "renameOf": "Rename {name}",

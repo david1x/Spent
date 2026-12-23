@@ -57,6 +57,7 @@ const KEYS = {
 
 export type AuthErrorCode =
   | "invalid_credentials"
+  | "wrong_password"
   | "invalid_code"
   | "rate_limited"
   | "expired"
@@ -868,7 +869,7 @@ export function renameAccount(access: Access, username: string, password: string
   assertNotLimited(client.ip);
   if (!verifyPassword(password, storedPasswordHash(account))) {
     recordFailure(client.ip);
-    throw new AuthError("invalid_credentials", "That password isn't right.", 401);
+    throw new AuthError("wrong_password", "That isn't the password you sign in to Spent with.", 401);
   }
   getDb().transaction(() => {
     assertNameFree(name, account);
@@ -1023,7 +1024,7 @@ function confirmPassword(account: Account, password: string, client: ClientInfo)
   assertNotLimited(client.ip);
   if (!verifyPassword(password, storedPasswordHash(account))) {
     recordFailure(client.ip);
-    throw new AuthError("invalid_credentials", "That password isn't right.", 401);
+    throw new AuthError("wrong_password", "That isn't the password you sign in to Spent with.", 401);
   }
 }
 

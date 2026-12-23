@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { CodesStep, EnrollFlow, ErrorLine, ScanStep } from "@/components/auth/enroll-flow";
-import { RecoveryCodes, useAuthErrorMessage } from "@/components/auth/auth-fields";
+import { AccountPassword, RecoveryCodes, useAuthErrorMessage } from "@/components/auth/auth-fields";
 import { ConfirmForm } from "@/components/auth/confirm-form";
 import { SecurityKeysCard } from "@/components/settings/security-keys-card";
 import {
@@ -444,19 +444,7 @@ function TwoFactorCard({ on, keys }: { on: boolean; keys: number }) {
                   if (password) begin.mutate();
                 }}
               >
-                <div className="space-y-1.5">
-                  <Label htmlFor="two-factor-password" className="text-xs text-muted-foreground">
-                    {t("password")}
-                  </Label>
-                  <Input
-                    id="two-factor-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    autoFocus
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
+                <AccountPassword id="two-factor-password" value={password} onChange={setPassword} autoFocus />
                 <ErrorLine error={error} />
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={close}>

@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Copy, Download } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AuthApiError } from "@/lib/auth-api";
+import { Label } from "@/components/ui/label";
+import { AuthApiError, getAuthStatus } from "@/lib/auth-api";
 import { KeyPromptError } from "@/lib/webauthn";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +65,51 @@ export function CodeInput({
 
 export const codeReady = (code: string, recovery: boolean) =>
   recovery ? code.replace(/[^a-z0-9]/gi, "").length === 10 : /^\d{6}$/.test(code);
+
+/**
+ * The signed-in account's password, to confirm a change. The hidden name lets
+ * a password manager pick the right entry, and keeps it from filling the name
+ * into some other field of the form.
+ */
+export function AccountPassword({
+  id,
+  value,
+  onChange,
+  autoFocus,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+}) {
+  const t = useTranslations("auth.settings");
+  const { data: status } = useQuery({ queryKey: ["auth-status"], queryFn: getAuthStatus });
+  return (
+    <div className="space-y-1.5">
+      <input
+        type="text"
+        name="username"
+        autoComplete="username"
+        value={status?.username ?? ""}
+        readOnly
+        tabIndex={-1}
+        aria-hidden
+        className="sr-only"
+      />
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {t("accountPassword")}
+      </Label>
+      <Input
+        id={id}
+        type="password"
+        autoComplete="current-password"
+        value={value}
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
 
 /** Recovery codes, shown once, with copy and download. */
 export function RecoveryCodes({ codes }: { codes: string[] }) {
