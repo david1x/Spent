@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { FormError } from "@/components/manual/manual-account-dialog";
 import { useManualError } from "@/components/manual/use-manual-error";
 import { Button } from "@/components/ui/button";

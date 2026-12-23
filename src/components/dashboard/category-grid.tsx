@@ -142,9 +142,9 @@ export function CategoryGrid({
 
   if (loading) {
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15.5rem),1fr))] gap-3">
         {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-44 rounded-2xl" />
+          <Skeleton key={i} className="h-36 rounded-2xl" />
         ))}
       </div>
     );
@@ -247,7 +247,7 @@ export function CategoryGrid({
           {t("noMatchingFilter")}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15.5rem),1fr))] gap-3">
           {filtered.map((c) => (
             <CategoryCard
               key={c.categoryId}

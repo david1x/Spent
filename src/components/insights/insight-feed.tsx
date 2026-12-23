@@ -5,40 +5,44 @@ import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ArrowUpRight,
-  CircleAlert,
   CircleCheck,
   Clock,
-  Info,
   Loader2,
   RotateCcw,
-  TriangleAlert,
+  Sparkle,
   X,
 } from "lucide-react";
 import type { Locale } from "@/i18n/routing";
-import type { Insight, InsightLink, InsightSeverity } from "@/lib/insights-types";
+import { insightGroup, type Insight, type InsightGroup, type InsightLink } from "@/lib/insights-types";
 import {
   restoreHiddenInsights,
   sendInsightFeedback,
+  setTransactionOneTime,
   summarizeInsights,
   type InsightFeedbackAction,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { CardShell } from "@/components/home/card-shell";
 import { cn } from "@/lib/utils";
-import { insightText } from "./insight-format";
+import { insightText, isolate, money } from "./insight-format";
+import { InsightBars, InsightIcon } from "./insight-visual";
 
 /** Visible before "Show more"; research on alert fatigue puts the limit around five. */
 const VISIBLE = 5;
 
-const SEVERITY: Record<InsightSeverity, { Icon: typeof Info; className: string }> = {
-  alert: { Icon: CircleAlert, className: "text-[var(--status-over)]" },
-  warn: { Icon: TriangleAlert, className: "text-[var(--status-heads-up-ink)]" },
-  info: { Icon: Info, className: "text-muted-foreground" },
-  good: { Icon: CircleCheck, className: "text-[var(--status-on-track)]" },
-};
+const GROUP_ORDER: InsightGroup[] = ["now", "ahead", "habit", "good"];
+
+/**
+ * The strongest finding of each kind first, then the rest by weight, so what's
+ * coming or a habit isn't buried under this week's alerts.
+ */
+function mixed(feed: Insight[]): Insight[] {
+  const first = GROUP_ORDER.flatMap((g) => feed.find((i) => insightGroup(i) === g) ?? []);
+  return [...first, ...feed.filter((i) => !first.includes(i))];
+}
 
 export function linkHref(link: InsightLink | undefined): string | null {
   if (!link) return null;
@@ -67,7 +71,12 @@ export function InsightFeed({
   const { readOnly } = useAccess();
   const [expanded, setExpanded] = useState(false);
   const queryClient = useQueryClient();
-  const shown = expanded ? feed : feed.slice(0, VISIBLE);
+  const [group, setGroup] = useState<InsightGroup | null>(null);
+  const groups = GROUP_ORDER.filter((g) => feed.some((i) => insightGroup(i) === g));
+  // The picked kind can empty out when its last finding is dismissed.
+  const picked = group !== null && groups.includes(group) ? group : null;
+  const list = picked ? feed.filter((i) => insightGroup(i) === picked) : mixed(feed);
+  const shown = expanded ? list : list.slice(0, VISIBLE);
 
   const feedback = useMutation({
     mutationFn: (v: { key: string; action: InsightFeedbackAction; days?: number }) =>
@@ -75,6 +84,20 @@ export function InsightFeed({
     onSuccess: (_d, v) => {
       queryClient.invalidateQueries({ queryKey: ["insights"] });
       toast.success(t(`toast.${v.action}` as "toast.dismissed"));
+    },
+    onError: () => toast.error(t("toast.failed")),
+  });
+  const oneTime = useMutation({
+    mutationFn: (v: { insightId: string; id: number }) => setTransactionOneTime(v.id, true),
+    onSuccess: (_d, v) => {
+      // Averages, budgets and Home all learn from it, not just this page.
+      queryClient.invalidateQueries();
+      toast.success(t("toast.oneTime"), {
+        action: {
+          label: t("toast.undo"),
+          onClick: () => void setTransactionOneTime(v.id, false).then(() => queryClient.invalidateQueries()),
+        },
+      });
     },
     onError: () => toast.error(t("toast.failed")),
   });
@@ -86,6 +109,25 @@ export function InsightFeed({
   return (
     <CardShell label={t("feed.label")} action={feed.length > 0 ? t("feed.count", { count: feed.length }) : undefined}>
       {aiProvider && !readOnly ? <AiSummary provider={aiProvider} /> : null}
+      {groups.length > 1 ? (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {[null, ...groups].map((g) => (
+            <button
+              key={g ?? "all"}
+              type="button"
+              aria-pressed={picked === g}
+              onClick={() => setGroup(g)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                picked === g ? "bg-foreground text-background" : "bg-muted text-foreground/70 hover:bg-secondary hover:text-foreground"
+              )}
+            >
+              {t(g ? `group.${g}` : "group.all")}
+              <span className="tabular-nums opacity-70">{g ? feed.filter((i) => insightGroup(i) === g).length : feed.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {feed.length === 0 ? (
         <div className="flex items-center gap-2.5 py-2 text-[13px] text-muted-foreground">
           <CircleCheck className="size-4 text-[var(--status-on-track)]" aria-hidden />
@@ -97,21 +139,25 @@ export function InsightFeed({
             <FeedItem
               key={insight.id}
               insight={insight}
-              busy={feedback.isPending && feedback.variables?.key === insight.id}
+              busy={
+                (feedback.isPending && feedback.variables?.key === insight.id) ||
+                (oneTime.isPending && oneTime.variables?.insightId === insight.id)
+              }
               readOnly={readOnly}
+              onOneTime={(id) => oneTime.mutate({ insightId: insight.id, id })}
               onAction={(action, key, days) => feedback.mutate({ key: key ?? insight.id, action, days })}
             />
           ))}
         </ul>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
-        {feed.length > VISIBLE ? (
+        {list.length > VISIBLE ? (
           <button
             type="button"
             className="rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setExpanded((e) => !e)}
           >
-            {expanded ? t("feed.showLess") : t("feed.showMore", { count: feed.length - VISIBLE })}
+            {expanded ? t("feed.showLess") : t("feed.showMore", { count: list.length - VISIBLE })}
           </button>
         ) : (
           <span />
@@ -136,27 +182,34 @@ function FeedItem({
   insight,
   busy,
   readOnly,
+  onOneTime,
   onAction,
 }: {
   insight: Insight;
   busy: boolean;
   /** A viewer can follow the link, not snooze or dismiss the owner's feed. */
   readOnly: boolean;
+  /** Marks the charge behind the finding as one-time. */
+  onOneTime: (transactionId: number) => void;
   onAction: (action: InsightFeedbackAction, key?: string, days?: number) => void;
 }) {
   const t = useTranslations("insights");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
   const { title, detail } = insightText(insight, t, tCat, locale);
-  const { Icon, className } = SEVERITY[insight.severity];
   const href = linkHref(insight.link);
 
   return (
     <li className={cn("group flex gap-3 rounded-lg px-2 py-3", busy && "opacity-50")}>
-      <Icon className={cn("mt-0.5 size-[18px] shrink-0", className)} aria-hidden />
+      <InsightIcon insight={insight} />
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-medium leading-snug text-pretty">{title}</div>
-        <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground text-pretty">{detail}</p>
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-48 flex-1">
+            <div className="text-[14px] font-medium leading-snug text-pretty">{title}</div>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground text-pretty">{detail}</p>
+          </div>
+          {insight.spark ? <InsightBars spark={insight.spark} /> : null}
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
           {href ? (
             <Link
@@ -169,6 +222,16 @@ function FeedItem({
           ) : null}
           {readOnly ? null : (
             <>
+          {insight.oneTime ? (
+            <ActionButton onClick={() => onOneTime(insight.oneTime!.id)} icon={<Sparkle className="size-3.5" aria-hidden />}>
+              {insight.type === "large_charge"
+                ? t("feed.oneTime")
+                : t("feed.oneTimeNamed", {
+                    merchant: isolate(insight.oneTime.merchant),
+                    amount: money(insight.oneTime.amount, locale),
+                  })}
+            </ActionButton>
+          ) : null}
           {insight.feedback ? (
             <ActionButton onClick={() => onAction(insight.feedback!.action, insight.feedback!.key)}>
               {t(`feed.${insight.feedback.action}` as "feed.not_recurring")}

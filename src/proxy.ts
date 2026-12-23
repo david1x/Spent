@@ -28,6 +28,7 @@ const PUBLIC_PATHS = new Set([
   "/api/auth/status",
   "/api/auth/login",
   "/api/auth/verify",
+  "/api/auth/verify-key",
   "/api/auth/logout",
   "/api/auth/enroll",
   "/api/auth/enroll/confirm",
@@ -64,7 +65,7 @@ const VIEWER_READS: RegExp[] = [
   /^\/api\/transactions(\/summary)?$/,
   /^\/api\/transactions\/\d+\/history$/,
   /^\/api\/workspaces$/,
-  /^\/api\/auth\/sessions$/,
+  /^\/api\/auth\/(sessions|keys)$/,
 ];
 
 const VIEWER_WRITES: [method: string, path: RegExp][] = [
@@ -73,6 +74,9 @@ const VIEWER_WRITES: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/auth\/recovery-codes$/],
   ["POST", /^\/api\/auth\/two-factor(\/confirm)?$/],
   ["DELETE", /^\/api\/auth\/two-factor$/],
+  ["POST", /^\/api\/auth\/keys(\/confirm|\/challenge)?$/],
+  ["PATCH", /^\/api\/auth\/keys$/],
+  ["DELETE", /^\/api\/auth\/keys$/],
   ["POST", /^\/api\/auth\/account$/],
   ["POST", /^\/api\/category-requests$/],
   ["DELETE", /^\/api\/category-requests$/],

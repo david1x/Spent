@@ -34,7 +34,7 @@ export function HistoricalTrendCard({ data, budget, projected }: Props) {
   const hasData = data.some((d) => d.total > 0);
 
   const past = data.filter((d) => !d.isCurrent && d.total > 0);
-  const average = past.length > 0 ? past.reduce((s, d) => s + d.total, 0) / past.length : null;
+  const average = past.length > 0 ? past.reduce((s, d) => s + d.total - d.oneTime, 0) / past.length : null;
   const current = data.find((d) => d.isCurrent) ?? null;
   const forecast =
     current && projected != null && projected > current.total + 0.5 ? projected : null;

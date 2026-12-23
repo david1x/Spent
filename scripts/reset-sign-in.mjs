@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Turns Spent's sign-in off when you're locked out (lost phone and recovery
-// codes). Needs access to the machine or container, which is the point:
+// Turns Spent's sign-in off when you're locked out (lost phone or
+// security key, and recovery codes). Needs access to the machine or container, which is the point:
 // anyone who has that already has the data.
 //
 //   npm run auth:reset
@@ -30,6 +30,7 @@ const hasTable = (name) =>
 const result = db.transaction(() => {
   const settings = db.prepare("DELETE FROM settings WHERE key LIKE 'auth\\_%' ESCAPE '\\'").run().changes;
   const sessions = hasTable("auth_sessions") ? db.prepare("DELETE FROM auth_sessions").run().changes : 0;
+  if (hasTable("security_keys")) db.prepare("DELETE FROM security_keys").run();
   // Sharing needs sign-in, so it ends too: invite links and the people you shared with.
   if (hasTable("share_invites")) db.prepare("DELETE FROM share_invites").run();
   const viewers = hasTable("viewers") ? db.prepare("DELETE FROM viewers").run().changes : 0;

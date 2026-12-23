@@ -35,7 +35,6 @@
     "budget": "Budget",
     "transactions": "Transactions",
     "settings": "Settings",
-    "starOnGitHub": "Star on GitHub",
     "brandTagline": "YOUR MONEY · OPEN SOURCE",
     "openMenu": "Open menu",
     "primaryNav": "Main",
@@ -53,7 +52,8 @@
     "signedInAs": "Signed in as {name}",
     "accountSecurity": "Account and security",
     "ownerAccount": "Owner",
-    "viewOnlyAccount": "View only"
+    "viewOnlyAccount": "View only",
+    "guide": "Guide"
   },
   "home": {
     "pageTitle": "Home",
@@ -202,7 +202,7 @@
       "other": "Not counted",
       "otherHint": "Transfers, and transactions you chose not to count.",
       "equals": "Left",
-      "cardsDue": "Includes {amount} of card purchases that will be charged later.",
+      "cardsDue": "The bank has {bank}. {amount} of card purchases weren't charged yet, so they're taken off here.",
       "perDay": "{amount} a day until {date}",
       "stale": "{account} was last updated {when}, so this may be off.",
       "staleMany": "{count} accounts weren't updated lately, so this may be off.",
@@ -211,7 +211,26 @@
       "setupBody": "Write down how much is in your account now. From there, Spent follows it and carries what's left to the next month.",
       "setBalance": "Set a balance",
       "addWallet": "Add a cash wallet",
-      "saveFailed": "Couldn't save that."
+      "saveFailed": "Couldn't save that.",
+      "afterCards": "{amount} of card purchases will still come off. After them: {left}.",
+      "showLeft": "After card bills",
+      "showBank": "In the bank now",
+      "bankNow": "What your bank shows right now.",
+      "cardsWaiting": "Cards not charged yet",
+      "cardsWaitingHint": "Bought already, but the bank wasn't charged for it yet.",
+      "matches": "Not the same as your bank? Line them up in a moment.",
+      "align": "Match my bank"
+    },
+    "align": {
+      "title": "Match my bank",
+      "hint": "Open your bank's app and write what each account shows now. Nothing else needs fixing.",
+      "change": "Change:",
+      "inBank": "In the bank",
+      "cardsDue": "Card purchases not charged yet",
+      "left": "What's left",
+      "after": "What was carried over from last month is worked out again from these numbers, and new transactions continue from here. When a bank syncs, its own balance replaces what you wrote.",
+      "save": "Match",
+      "saved": "Matched with your bank"
     }
   },
   "syncPill": {
@@ -489,6 +508,14 @@
       "stoppedToast": "Counted in full again",
       "amountLine": "{amount}/mo × {months}",
       "row": "Spread: {amount}/month for {months} months"
+    },
+    "oneTime": {
+      "mark": "Mark as one-time expense",
+      "unmark": "Not a one-time expense",
+      "badge": "One-time",
+      "hint": "Counts in your totals and balance, but not in averages, forecasts or insights",
+      "markedToast": "Marked as one-time. Averages and insights now leave it out.",
+      "unmarkedToast": "Counted as usual spending again."
     }
   },
   "dashboard": {
@@ -596,8 +623,6 @@
     "changesRest": "{count, plural, one {# more category moved less} other {# more categories moved less}}",
     "changesEmpty": "Nothing to compare with yet. Once there is spending from a previous period, the biggest changes show up here.",
     "changesRowAria": "{name}: {then} then, {now} now",
-    "viewMonth": "Month",
-    "viewTrend": "Over time",
     "trend": {
       "last": "Last {count} months",
       "thisYear": "This year ({year})",
@@ -641,7 +666,18 @@
       "gridBudget": "Budget",
       "gridSetBudget": "Set",
       "editBudget": "Edit {name} budget",
-      "gridBudgetTotal": "Total of the monthly budgets above"
+      "gridBudgetTotal": "Total of the monthly budgets above",
+      "unit": {
+        "day": "Days",
+        "week": "Weeks",
+        "month": "Months"
+      },
+      "weeksTitle": "Week by week",
+      "weeksSubtitle": "Spending in each week, split by category. Click a week to see its transactions.",
+      "daysTitle": "Day by day",
+      "daysSubtitle": "Spending on each day, split by category. Click a day to see its transactions.",
+      "gridSubtitleWeeks": "Each row is shaded against its own busiest week. Click a number to see its transactions.",
+      "gridAverageWeek": "Weekly average"
     },
     "editBudget": "Edit {name} budget",
     "setBudget": "Set budget",
@@ -649,7 +685,21 @@
     "carriedPlus": "includes {amount} from last month",
     "carriedMinus": "{amount} came off for last month's overspending",
     "carriedNone": "Carries over to next month",
-    "nothingToSync": "None of your accounts sync by themselves. Connect a bank in Settings to use this."
+    "nothingToSync": "None of your accounts sync by themselves. Connect a bank in Settings to use this.",
+    "view": {
+      "month": "Month",
+      "quarter": "Quarter",
+      "half": "Half year",
+      "year": "Year",
+      "trend": "Over time"
+    },
+    "blockLabel": {
+      "quarter": "Q{number} {year}",
+      "half": "{number, select, 1 {First half of} other {Second half of}} {year}",
+      "year": "{year}"
+    },
+    "previousStretch": "Previous period",
+    "nextStretch": "Next period"
   },
   "settings": {
     "pageTitle": "Settings",
@@ -729,9 +779,9 @@
       "description": "Choose how Spent looks. System matches your OS setting and updates automatically.",
       "themeCardTitle": "Theme",
       "themeLight": "Light",
-      "themeLightDesc": "Cream background, dark text",
+      "themeLightDesc": "Light background, dark text",
       "themeDark": "Dark",
-      "themeDarkDesc": "Warm dark background, light text",
+      "themeDarkDesc": "Dark background, light text",
       "themeSystem": "System",
       "themeSystemDesc": "Follow your OS preference",
       "languageCardTitle": "Language",
@@ -740,7 +790,16 @@
       "languageHebrew": "עברית",
       "languageEnglishDesc": "Left-to-right layout in English.",
       "languageHebrewDesc": "Right-to-left layout in Hebrew.",
-      "languageSaving": "Switching language…"
+      "languageSaving": "Switching language…",
+      "toastCardTitle": "Notification time",
+      "toastCardDescription": "How long the small messages at the edge of the screen stay before they leave on their own.",
+      "toastSeconds": "{count, plural, one {# second} other {# seconds}}",
+      "toastTry": "Try it",
+      "toastPreview": "This is how long it stays",
+      "toastHint": "Errors, warnings and messages with a button stay twice as long. Point at a message to hold it, or drag it aside to close it. Saved in this browser.",
+      "popupCardTitle": "Insight on opening",
+      "popupCardDescription": "When there's something worth knowing, show it in a small window on the first visit of the day. Kept in this browser.",
+      "popupCardLabel": "Show me interesting insights"
     },
     "bank": {
       "title": "Bank accounts",
@@ -848,7 +907,47 @@
       "deletedToast": "Category deleted. {count, plural, =0 {} one {# transaction uncategorized.} other {# transactions uncategorized.}}",
       "deleteHasChildren": "Delete each subcategory listed for this group first.",
       "deleteHasChildrenNamed": "Delete these subcategories first: {names}",
-      "deleteFailed": "Could not delete category"
+      "deleteFailed": "Could not delete category",
+      "creating": "Creating…",
+      "kindExpense": "Expense category",
+      "kindIncome": "Income category",
+      "inGroup": "in {group}",
+      "nameTitle": "Name",
+      "nameLabel": "Name in English",
+      "nameSave": "Save",
+      "nameHint": "Changes only what's shown in English.",
+      "nameOriginal": "Original name:",
+      "nameReset": "Back to the automatic name",
+      "nameSaved": "Name saved",
+      "nameFailed": "Couldn't save the name. Try again.",
+      "budget": "Budget",
+      "budgeted": "Budgeted",
+      "trackingOnly": "Tracking only",
+      "budgetedHint": "Show progress vs a monthly target.",
+      "trackingHint": "Show spending without a target.",
+      "monthlyBudget": "Monthly budget",
+      "spentThisMonth": "Spent {amount} this month",
+      "typical": "typical ≈ {amount}",
+      "totals": "Totals",
+      "countLabel": "Count in spending",
+      "countOn": "Included in your monthly spending and budgets.",
+      "countOff": "Shown in your transactions, faded, but left out of spending and budgets. Use this for money you move between your own accounts.",
+      "nowCounts": "{name} now counts as spending",
+      "notCounted": "{name} is no longer counted as spending",
+      "updateFailed": "Couldn't save that. Try again.",
+      "group": "Group",
+      "parentGroup": "Parent group",
+      "noParent": "(no parent)",
+      "groupHint": "Use a parent group to roll spending up. Most people keep the defaults.",
+      "groupUpdated": "Group updated",
+      "groupKindMismatch": "The group must be the same kind (expense or income).",
+      "groupNotTop": "The group must be a top-level category.",
+      "groupHasChildren": "Can't move a category that already has sub-categories under it.",
+      "aiHint": "AI hint",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "Describe what belongs in \"{name}\", and what doesn't.",
+      "descriptionNote": "Sent to the AI on every categorize.",
+      "descriptionSaved": "Description saved"
     },
     "data": {
       "title": "Data & privacy",
@@ -1404,6 +1503,79 @@
       "charged_after_cancel": {
         "title": "{merchant} charged after you canceled",
         "detail": "{amount} on {date}; you marked it canceled on {cancelledAt}. Check that the subscription is really closed, or ask for a refund."
+      },
+      "oneTime": "One-time expense",
+      "oneTimeNamed": "{merchant} ({amount}) was one-time",
+      "season_category": {
+        "title": "{month} is coming, and it's a heavy month for {category}",
+        "detail": "Last {month} you spent {amount} on it, against {usual} in other months. Setting aside {perWeek} a week from now would cover the difference.",
+        "detail_two": "In the last two years you spent about {amount} on it in {month}, against {usual} in other months. Setting aside {perWeek} a week from now would cover the difference.",
+        "nothing": "almost nothing",
+        "about": "about {amount}"
+      },
+      "season_month": {
+        "title": "{month} tends to be an expensive month",
+        "detail": "Last year it came to {amount}, against {usual} in a typical month, mostly on {category}. Saving {perWeek} a week until then would soften it.",
+        "detail_plain": "Last year it came to {amount}, against {usual} in a typical month. Saving {perWeek} a week until then would soften it."
+      },
+      "holiday_ahead": {
+        "title": "{holiday} on {date}: a costly stretch",
+        "passover": "Passover",
+        "tishrei": "The High Holidays",
+        "detail": "Last year the weeks around it cost about {extra} more than usual, mostly on {category}. Setting aside {perWeek} a week would cover it.",
+        "detail_plain": "Last year the weeks around it cost about {extra} more than usual. Setting aside {perWeek} a week would cover it."
+      },
+      "big_charge_ahead": {
+        "title": "Coming up: {merchant}, about {amount}",
+        "detail": "Expected around {date}. Setting aside {perWeek} a week until then means it won't catch you off guard.",
+        "detail_guess": "It was charged about a year ago, so if it's a yearly bill, expect it around {date}. That's {perWeek} a week until then. It's also a good time to compare offers."
+      },
+      "category_up": {
+        "title": "{category} has settled at a higher level",
+        "detail": "About {now} a month in the last three months, against {then} before. If it stays, that's {yearly} more a year."
+      },
+      "category_down": {
+        "title": "You're spending less on {category}",
+        "detail": "About {now} a month in the last three months, against {then} before. That's {yearly} a year in your favor."
+      },
+      "small_purchases": {
+        "title": "Small purchases added up to {total}",
+        "detail": "{count} purchases under {limit} each in {month}. One by one they barely show.",
+        "detail_top": "{count} purchases under {limit} each in {month}, {times} of them at {merchant}. One by one they barely show."
+      },
+      "weekday_peak": {
+        "title": "{weekday} is your most expensive day",
+        "detail": "About {amount} on average, against {other} on other days (last three months, without bills and very large purchases)."
+      },
+      "merchant_more": {
+        "title": "More {merchant} than usual",
+        "detail": "{count} purchases for {amount} in the last 30 days, against about {usual} a month before that."
+      },
+      "spending_over_income": {
+        "title": "More went out than came in",
+        "detail": "In {count} of the last 3 months you spent more than you earned, {gap} in total. One-time expenses aren't counted here."
+      },
+      "kept_more": {
+        "title": "You kept {pct}% of your income in {month}",
+        "detail": "{kept} left after expenses. Usually you keep about {usual}%."
+      },
+      "kept_less": {
+        "title": "Only {pct}% of your income was left in {month}",
+        "detail": "{kept} left after expenses. Usually you keep about {usual}%.",
+        "title_minus": "{month} ended in the minus",
+        "detail_minus": "You spent {gap} more than you earned. Usually you keep about {usual}% of your income."
+      },
+      "lowest_month": {
+        "title": "{month} was your cheapest month in a while",
+        "detail": "{amount} in total, against about {usual} usually. The lowest of the last {count} months."
+      },
+      "spare_money": {
+        "title": "About {amount} looks free this month",
+        "detail": "{earned} came in, and even on the high side you'll spend about {high} by {end}. A good moment to move something to savings."
+      },
+      "small_subscriptions": {
+        "title": "Small subscriptions cost you {yearly} a year",
+        "detail": "{count} fixed charges, about {monthly} a month together. Worth a quick look for one you no longer use."
       }
     },
     "toast": {
@@ -1416,7 +1588,9 @@
       "cadenceSet": "Now expected: {cadence}",
       "cadenceAuto": "Frequency detected automatically again",
       "cancelled": "{merchant} marked canceled. It won't be expected anymore.",
-      "reactivated": "Expected again"
+      "reactivated": "Expected again",
+      "oneTime": "Marked as one-time. Your insights were updated.",
+      "undo": "Undo"
     },
     "ai": {
       "localModel": "your local model",
@@ -1536,6 +1710,19 @@
       "bimonthly": "Every two months",
       "quarterly": "Quarterly",
       "annual": "Yearly"
+    },
+    "group": {
+      "all": "All",
+      "now": "Now",
+      "ahead": "Looking ahead",
+      "habit": "Habits",
+      "good": "Good news"
+    },
+    "popup": {
+      "ok": "Got it",
+      "all": "All insights",
+      "off": "Don't show these",
+      "offToast": "No more insight pop-ups. You can turn them back on in Settings > Appearance."
     }
   },
   "charts": {
@@ -1556,7 +1743,7 @@
     "title": "Import transactions into {name}",
     "description": "Upload the transactions file you exported from your bank's app or website.",
     "dropTitle": "Drop the exported file here",
-    "dropFormats": "CSV or Excel (.xlsx). Hebrew and English column names both work.",
+    "dropFormats": "Excel (.xls or .xlsx) or CSV. Hebrew and English column names both work.",
     "chooseFile": "Choose file",
     "privacy": "The file is read on this computer. Only the transactions are saved to your local Spent database.",
     "chooseAnother": "Choose another file",
@@ -1603,11 +1790,18 @@
     "doneBalance": "The account's balance on the home page now comes from this file.",
     "doneCategorizing": "Categorizing them in the background.",
     "done": "Done",
-    "errorNoRows": "This file doesn't have any rows.",
-    "errorUnreadable": "Couldn't read this file. Try exporting it again as CSV or .xlsx.",
+    "errorUnreadable": "Couldn't read this file. Try exporting it again as Excel or CSV.",
     "errorImport": "The import failed.",
     "remembered": "Same columns as last time, so everything is already set.",
-    "rememberedChange": "Change columns"
+    "rememberedChange": "Change columns",
+    "readError": {
+      "empty": "The file is empty.",
+      "noRows": "This file doesn't have any rows.",
+      "noTable": "Couldn't find a table in this file.",
+      "noSheets": "There's no sheet with data in this Excel file.",
+      "damaged": "This looks like an Excel file but it couldn't be opened. It may be damaged; try exporting it again.",
+      "password": "This Excel file is locked with a password. Save a copy without one and try again."
+    }
   },
   "backup": {
     "title": "Backup and restore",
@@ -1648,13 +1842,20 @@
       "invite_invalid": "This invite link has expired or was already used.",
       "invalid_request": "Something is missing. Check the form and try again.",
       "no_two_factor": "This account doesn't use an authenticator app.",
-      "two_factor_on": "The authenticator app is already set up."
+      "two_factor_on": "The authenticator app is already set up.",
+      "invalid_key": "That security key didn't work. Try again, or use another way to sign in.",
+      "key_needs_https": "Security keys work only over HTTPS with a domain name, or on localhost.",
+      "key_exists": "That key is already added.",
+      "too_many_keys": "That's the most keys an account can have. Remove one first.",
+      "key_cancelled": "The key wasn't touched in time, or the window was closed. Try again.",
+      "key_already_added": "This key is already on your account.",
+      "key_failed": "The browser couldn't use this key. Try again, or another key."
     },
     "recovery": {
       "copy": "Copy",
       "copied": "Copied",
       "download": "Download",
-      "fileHeader": "Spent recovery codes. Each one signs you in once, instead of a code from your authenticator app."
+      "fileHeader": "Spent recovery codes. Each one signs you in once, instead of your authenticator app or security key."
     },
     "enroll": {
       "stepAccount": "Your sign-in",
@@ -1672,7 +1873,7 @@
       "codeLabel": "6-digit code",
       "verify": "Verify and turn on",
       "back": "Back",
-      "codesHint": "If you lose your phone, each of these codes signs you in once. Keep them somewhere safe, away from this computer. They won't be shown again.",
+      "codesHint": "If you lose your phone or security key, each of these codes signs you in once. Keep them somewhere safe, away from this computer. They won't be shown again.",
       "savedCheck": "I saved my recovery codes.",
       "finish": "Done",
       "twoFactorLabel": "Also ask for a code from my phone",
@@ -1690,20 +1891,26 @@
       "signIn": "Sign in",
       "useRecovery": "Use a recovery code",
       "useApp": "Use the authenticator app",
-      "startOver": "Start over"
+      "startOver": "Start over",
+      "useKey": "Use a security key",
+      "keyTitle": "Touch your security key",
+      "keyHint": "Plug it in, or hold it to the back of your phone, and touch it.",
+      "keyWaiting": "Waiting for the key",
+      "keyAgain": "Try again",
+      "keysElsewhere": "Your security keys were added on another address, so they can't be used here."
     },
     "screen": {
       "signInTitle": "Sign in to Spent",
-      "signInHint": "Your name and password, and a code from your authenticator app if you set one up.",
+      "signInHint": "Your name and password, and a second step if you set one up.",
       "createTitle": "Create your sign-in",
       "createHint": "This Spent is set to require sign-in. Choose a name and password before anything else.",
       "usedRecovery": "Signed in with a recovery code. You have {count, plural, =0 {no codes} one {# code} other {# codes}} left. Make new ones in Settings, Security.",
       "continue": "Continue",
-      "lockedOut": "Lost your phone and your recovery codes? Whoever runs this server can turn sign-in off with npm run auth:reset."
+      "lockedOut": "Lost your phone or security key, and your recovery codes? Whoever runs this server can turn sign-in off with npm run auth:reset."
     },
     "settings": {
       "title": "Security",
-      "description": "Sign-in with a password, and if you like a code from an authenticator app, for when Spent can be reached from other devices or the internet.",
+      "description": "Sign-in with a password, and if you like a second step (an authenticator app or a security key), for when Spent can be reached from other devices or the internet.",
       "offTitle": "Sign-in is off",
       "offHint": "Anyone who can open this address can see and change everything. That's fine on your own computer. Turn sign-in on before you put Spent behind a domain or open it to your network.",
       "turnOn": "Turn on sign-in",
@@ -1715,10 +1922,10 @@
       "onSince": "On since {date}.",
       "signOut": "Sign out",
       "recoveryTitle": "Recovery codes",
-      "recoveryHint": "Each code signs you in once if your phone isn't available.",
+      "recoveryHint": "Each code signs you in once if your phone or your key isn't available.",
       "recoveryLeft": "{count, plural, =0 {No codes left} one {# code left} other {# codes left}}",
       "recoveryNew": "New recovery codes",
-      "recoveryConfirmHint": "Type a code from your authenticator app. Your current recovery codes stop working.",
+      "recoveryConfirmHint": "Confirm it's you. Your current recovery codes stop working.",
       "recoveryShownOnce": "Save these now. They won't be shown again.",
       "recoveryMake": "Make new codes",
       "done": "Done",
@@ -1730,9 +1937,9 @@
       "signOutOthers": "Sign out everywhere else",
       "signedOutOthers": "{count, plural, =0 {No other browsers were signed in.} one {Signed out # browser.} other {Signed out # browsers.}}",
       "offCardTitle": "Turn off sign-in",
-      "offCardHint": "Removes the password, the authenticator link and the recovery codes, and signs every browser out.",
+      "offCardHint": "Removes the password, the authenticator link, the security keys and the recovery codes, and signs every browser out.",
       "turnOff": "Turn off sign-in",
-      "turnOffConfirmHint": "Confirm with your password and a code from your authenticator app.",
+      "turnOffConfirmHint": "Confirm with your password and your second step.",
       "password": "Password",
       "code": "6-digit code",
       "turnedOff": "Sign-in is off.",
@@ -1762,7 +1969,37 @@
       "twoFactorVerify": "Verify and turn on",
       "twoFactorRemoveHint": "Confirm with your password and a code from the app. After this your password alone signs you in, and your recovery codes stop working.",
       "twoFactorAdded": "The authenticator app is on.",
-      "twoFactorRemoved": "The authenticator app is off. Your password alone signs you in."
+      "twoFactorRemoved": "The authenticator app is off. Your password alone signs you in.",
+      "twoFactorOffHintKeys": "Optional: a 6-digit code as another way in when your security key isn't with you.",
+      "twoFactorAddHintKeys": "Confirm with your password, then connect the app on your phone. You'll get new recovery codes in place of the old ones.",
+      "twoFactorRemoveHintKeys": "Confirm it's you. After this your security key is your second step.",
+      "twoFactorRemovedKeys": "The authenticator app is off. Your security key still protects the account.",
+      "keyConfirmHint": "You'll be asked to touch your security key.",
+      "keyTouchNow": "Touch your security key now."
+    },
+    "keys": {
+      "title": "Security keys",
+      "hint": "A physical key such as a YubiKey. After the password you touch it instead of typing a code, and it can't be tricked by a fake sign-in page.",
+      "none": "No security key yet.",
+      "addSpare": "One key is on. A second one, kept somewhere safe, saves you if you lose the first.",
+      "add": "Add a security key",
+      "addHint": "Have the key ready. After you press Continue, the browser asks you to plug it in and touch it.",
+      "added": "The security key is on. You'll be asked for it at the next sign-in.",
+      "codesHint": "The key is added. One last thing: your recovery codes.",
+      "name": "Name for the key",
+      "rename": "Rename the key",
+      "renameHint": "A name that helps you tell your keys apart.",
+      "renameOf": "Rename {name}",
+      "remove": "Remove the key",
+      "removeOf": "Remove {name}",
+      "removeHint": "\"{name}\" won't open this account any more. If the key is lost, confirm another way.",
+      "removeLastHint": "\"{name}\" is your only second step. After this your password alone signs you in, and the recovery codes stop working. If the key is lost, use a recovery code.",
+      "removed": "The security key was removed.",
+      "onlyOn": "Only on {host}",
+      "lastUsed": "Last used {when}",
+      "addedOn": "Added {date}",
+      "blocked_address": "Browsers allow security keys only over HTTPS with a domain name, or at http://localhost. Open Spent that way to add one.",
+      "blocked_browser": "This browser doesn't support security keys."
     }
   },
   "sharing": {
@@ -2127,7 +2364,9 @@
       "retry": "Didn't work, trying again",
       "done": "Done",
       "failed": "Stopped"
-    }
+    },
+    "closing": "All done. This window closes on its own.",
+    "keepOpen": "Keep open"
   },
   "syncErrors": {
     "wrongCredentials": "The bank didn't accept the sign-in details. Check the ID, card digits and password.",
@@ -2149,5 +2388,128 @@
   "app": {
     "addShortcut": "Add a transaction",
     "description": "Track spending, budgets and what's left"
+  },
+  "guide": {
+    "title": "Guide",
+    "intro": "Spent works best as a two-minute habit: money comes in on its own, you glance at what's left, and once a month you look a little further. Here's how to set it up and keep it going.",
+    "welcome": {
+      "step": "{current} of {total}",
+      "back": "Back",
+      "skip": "Skip",
+      "next": "Next",
+      "open": "Open the full guide",
+      "hello": {
+        "title": "One question: how much is left?",
+        "body": "Spent gathers your bank accounts, cards and cash in one place, and tells you how much you can still spend this month. Everything stays on your own computer or server."
+      },
+      "money": {
+        "title": "Let the money come in by itself",
+        "body": "Connect your bank and cards and turn on the daily sync. For a bank that can't sync, import its Excel file. Cash and anything else goes in with the Add button, which takes a few seconds."
+      },
+      "align": {
+        "title": "Line up with your bank once",
+        "body": "On Home, press \"Match my bank\" and type what your bank shows now. From there Spent keeps track, carries what's left into the next month, and takes off card purchases the bank hasn't charged yet."
+      },
+      "budgets": {
+        "title": "Budget only what you can change",
+        "body": "Five or six categories are enough: groceries, restaurants, shopping, fun. Rent and bills are fixed, so there's nothing to manage there. What's left over can roll into next month."
+      },
+      "routine": {
+        "title": "Two minutes a week",
+        "body": "Approve the new categories, mark unusual purchases as one-time, and read what Insights found. It learns your year, and warns you before the expensive months."
+      }
+    },
+    "setup": {
+      "title": "Set it up right",
+      "subtitle": "Do these once, in this order. What's done is checked off by itself.",
+      "progress": "{done} of {total} done",
+      "done": "Done",
+      "accounts": {
+        "title": "Connect your bank and cards",
+        "body": "All of them, even the one you barely use. A missing card is the main reason numbers don't add up."
+      },
+      "balance": {
+        "title": "Match your bank's balance",
+        "body": "On Home, press \"Match my bank\" and type what each account shows now. This is your starting point."
+      },
+      "carry": {
+        "title": "Turn on carry over",
+        "body": "What's left at the end of a month opens the next one, so the number on Home stays real money and not just a monthly sum."
+      },
+      "budgets": {
+        "title": "Set a few budgets, or one monthly target",
+        "body": "Start from your real average, not from a wish. Lower it a little each month."
+      },
+      "auto": {
+        "title": "Turn on the daily sync",
+        "body": "Runs by itself every day at the hour you pick, as long as the computer or server is on."
+      },
+      "review": {
+        "title": "Clear the review list",
+        "body": "Approve or fix the categories Spent wasn't sure about. It remembers each merchant, so the list gets shorter."
+      },
+      "lock": {
+        "title": "Lock the door",
+        "body": "If you open Spent from your phone or from outside your home, turn on sign-in. A security key such as a YubiKey is the strongest option."
+      }
+    },
+    "weekly": {
+      "title": "Once a week",
+      "hint": "About two minutes",
+      "sync": "Check that the sync ran and nothing is waiting for a code.",
+      "review": "Go over new transactions: approve categories, and mark anything unusual as a one-time expense.",
+      "left": "Look at \"What's left\" on Home. The daily amount beside it is the number to keep in mind."
+    },
+    "monthly": {
+      "title": "Once a month",
+      "hint": "About ten minutes, best right after payday",
+      "align": "Compare the balance with your bank, and press \"Match my bank\" if it drifted.",
+      "compare": "In Budgets, look at the month by weeks, then switch to the quarter: that's where habits show.",
+      "ahead": "In Insights, read \"Looking ahead\": expensive months, holidays and yearly bills that are on their way.",
+      "save": "If money is left over, move it to savings now, before it disappears."
+    },
+    "questions": {
+      "title": "Common questions",
+      "bankDiffers": {
+        "q": "Why isn't \"What's left\" the same as my bank balance?",
+        "a": "The bank doesn't show card purchases it hasn't charged yet; Spent takes them off, because that money is already spent. On Home, switch to \"In the bank now\" to see the bank's own number. If that one is off too, press \"Match my bank\" and type the real balance."
+      },
+      "oneTime": {
+        "q": "I had one very large expense. Won't it ruin the averages?",
+        "a": "Open the transaction's menu and choose \"Mark as one-time expense\". It still counts in the month's total and in your balance, but not in averages, forecasts, automatic budgets or insights. Insights also offers it right on the finding."
+      },
+      "spread": {
+        "q": "I paid for a whole year at once. What do I do?",
+        "a": "In the transaction's menu, choose to count it over several months. Each month then carries an equal part, and the month you paid doesn't look blown."
+      },
+      "split": {
+        "q": "One purchase, several categories?",
+        "a": "In the transaction's menu, choose split. A supermarket receipt can be part groceries and part home, for example."
+      },
+      "cash": {
+        "q": "How do I track cash?",
+        "a": "Add a cash wallet on Home. When you take money out of an ATM, open that transaction's menu and send it to the wallet; what you pay in cash goes in with the Add button."
+      },
+      "file": {
+        "q": "My bank can't sync by itself",
+        "a": "Export a file from the bank's site and import it in Settings, Bank accounts. Excel (XLSX and the older XLS) and CSV all work, and importing the same days twice doesn't create duplicates."
+      },
+      "names": {
+        "q": "A category name is translated badly",
+        "a": "Open the category in Settings, Categories, and type the name you want for this language. The other language keeps its own name."
+      },
+      "transfers": {
+        "q": "Why are some transactions not counted?",
+        "a": "Card bills and transfers between your own accounts aren't spending: the purchases themselves already count. You can also leave out any transaction or merchant from its menu."
+      },
+      "phone": {
+        "q": "Can I use it on my phone?",
+        "a": "Yes. Open Spent's address in the phone's browser and choose \"Add to Home Screen\". Turn on sign-in first."
+      },
+      "backup": {
+        "q": "How do I keep my data safe?",
+        "a": "In Settings, Data, download a backup now and then and keep it somewhere else. It opens only with the password you choose for it."
+      }
+    }
   }
 }

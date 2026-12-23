@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Lock, MonitorOff } from "lucide-react";
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useAccess } from "@/components/access-provider";
 import { getSyncPreview, listSyncPreviews } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { ClosingCountdown } from "./closing-countdown";
 import type { SyncPreview, SyncPreviewStep, SyncPreviewSummary } from "@/lib/types";
 
 /** Between pictures, so a busy page doesn't turn into a video call. */
@@ -51,7 +52,16 @@ function useStepText() {
 }
 
 /** The sync's browser as it looks now, with what it did so far beside it. */
-export function SyncPreviewView({ credentialId, className }: { credentialId: number; className?: string }) {
+export function SyncPreviewView({
+  credentialId,
+  className,
+  onSucceeded,
+}: {
+  credentialId: number;
+  className?: string;
+  /** The sync being watched ended well. */
+  onSucceeded?: () => void;
+}) {
   const t = useTranslations("syncPreview");
   const preview = useSyncPreview(credentialId);
   const stepText = useStepText();
@@ -62,6 +72,12 @@ export function SyncPreviewView({ credentialId, className }: { credentialId: num
   }, [count]);
 
   const running = preview?.status === "running";
+  const status = preview?.status;
+  const sawItRun = useRef(false);
+  useEffect(() => {
+    if (status === "running") sawItRun.current = true;
+    else if (status === "ok" && sawItRun.current) onSucceeded?.();
+  }, [status, onSucceeded]);
   const noBrowser = preview?.steps.some((s) => s.code === "noBrowser");
 
   return (
@@ -142,14 +158,22 @@ export function SyncPreviewDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("syncPreview");
+  // Which login's sync finished while this was open; a failure's last picture stays to be read.
+  const [finished, setFinished] = useState<number | null>(null);
+  const close = useCallback(() => {
+    setFinished(null);
+    onClose();
+  }, [onClose]);
+  const succeeded = useCallback(() => setFinished(credentialId), [credentialId]);
   return (
-    <Dialog open={credentialId != null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={credentialId != null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl">
         <div className="pe-8">
           <DialogTitle>{t("dialogTitle", { name })}</DialogTitle>
           <DialogDescription className="mt-1 text-xs">{t("dialogHint")}</DialogDescription>
         </div>
-        {credentialId != null ? <SyncPreviewView credentialId={credentialId} /> : null}
+        {credentialId != null ? <SyncPreviewView credentialId={credentialId} onSucceeded={succeeded} /> : null}
+        {credentialId != null && finished === credentialId ? <ClosingCountdown onDone={close} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -179,6 +203,7 @@ export function SyncPreviewButton({
 }) {
   const t = useTranslations("syncPreview");
   const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   if (!open && (!preview || preview.status === "ok")) return null;
   const failed = preview?.status === "failed";
   return (
@@ -196,7 +221,7 @@ export function SyncPreviewButton({
       <SyncPreviewDialog
         credentialId={open ? (preview?.credentialId ?? null) : null}
         name={name}
-        onClose={() => setOpen(false)}
+        onClose={close}
       />
     </>
   );

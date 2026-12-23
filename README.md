@@ -164,6 +164,26 @@ See the hidden browser live inside the app, step by step, and the last picture w
 </td>
 </tr>
 <tr>
+<td valign="top">
+
+### 🔭 Insights that look ahead
+Months when you usually spend more, holidays on the way, yearly bills about to land, small purchases that add up. The most telling one can greet you when you open Spent.
+
+</td>
+<td valign="top">
+
+### 📅 Any span
+See spending by week and day inside a month, or across a quarter, half a year or a year. Mark an unusual purchase as one-time and averages, forecasts and insights stop counting it as normal.
+
+</td>
+<td valign="top">
+
+### 🏦 In line with the bank
+Type what your bank shows and Spent corrects the balance, so what you have left matches the real account.
+
+</td>
+</tr>
+<tr>
 <td colspan="3" valign="top">
 
 ### 🌐 English & Hebrew (RTL)
@@ -328,9 +348,11 @@ Open `http://127.0.0.1:6080/vnc.html?autoconnect=1&resize=scale`, enter the pass
 
 Spent has no sign-in by default, because on your own computer there is nothing to sign in to. Before you make it reachable from other devices or the internet, turn on **Settings → Security → Turn on sign-in**: a name and a password. The 6-digit code from an authenticator app (Google Authenticator, 1Password, Bitwarden and others), with ten single-use recovery codes, is optional but recommended for anything on the internet; add or remove it later on the same page.
 
+**Security keys** (FIDO2, such as a YubiKey over USB or NFC) can be the second step instead of the code, or next to it: turn sign-in on, then **Settings → Security → Add a security key**. Browsers only allow them over HTTPS with a domain name or on `http://localhost:4005`, not on a bare IP address (`127.0.0.1` included), and a key works only on the address where it was added. The reverse proxy must pass the original `Host` header.
+
 - Serve it over HTTPS through a reverse proxy (Caddy, Traefik, nginx). The session cookie is marked secure when requests arrive over HTTPS.
 - Set `SPENT_AUTH_REQUIRED=1` (there's a commented line in `docker-compose.yml`) so even a fresh install asks you to create the sign-in before anything else, including setup and restore.
-- Locked out (forgot the password, or lost your phone and recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
+- Locked out (forgot the password, or lost your phone or key and the recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
 
 ### On your phone
 

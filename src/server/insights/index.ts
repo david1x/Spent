@@ -19,6 +19,7 @@ import {
   unusualCategories,
 } from "./cycles";
 import { feesSummary, findDuplicates, incomeInfo, largeCharges, mergeSuggestions, recentRefunds } from "./signals";
+import { patternInsights } from "./patterns";
 import { loadFeedback } from "./feedback";
 import { loadOverrides } from "./overrides";
 import { daysBetween } from "./math";
@@ -93,7 +94,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
   const historyStart = rows[0]?.day ?? today;
 
   const keys = buildMerchantKeys(workspaceId, rows.map((r) => r.description));
-  const series = detectRecurring(rows, keys, {
+  const series = detectRecurring(rows.filter((r) => !r.oneTime), keys, {
     today,
     historyStart,
     excluded: feedback.notRecurring,
@@ -141,6 +142,29 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
   const add = (i: Insight) => all.push({ ...i, score: Math.round(i.score * SEVERITY_WEIGHT[i.severity]) });
   const merchantLink = (name: string) => ({ search: name });
 
+  // The one big charge behind an overshoot, so it can be marked one-time right there.
+  const culprit = (excess: number, categoryId?: number): Insight["oneTime"] => {
+    if (!forecast) return undefined;
+    const ids =
+      categoryId === undefined
+        ? null
+        : new Set([categoryId, ...[...catalog.byId.values()].filter((c) => c.parentId === categoryId).map((c) => c.id)]);
+    const biggest = rows
+      .filter(
+        (r) =>
+          r.day >= forecast.periodStart &&
+          r.amount < 0 &&
+          r.counted &&
+          r.kind === "expense" &&
+          !r.oneTime &&
+          !isFixed(r) &&
+          (ids === null || (r.categoryId !== null && ids.has(r.categoryId)))
+      )
+      .sort((a, b) => a.amount - b.amount)[0];
+    if (!biggest || -biggest.amount < Math.max(300, excess * 0.4)) return undefined;
+    return { id: biggest.id, merchant: biggest.description, amount: -biggest.amount };
+  };
+
   // Recurring changes.
   for (const s of series) {
     if (s.direction !== "expense") continue;
@@ -170,7 +194,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
         link: merchantLink(s.merchant),
         feedback: { key: s.key, action: "not_recurring" },
       });
-    } else if (s.status === "new" && s.counted) {
+    } else if (s.status === "new" && s.counted && s.cadence !== "annual") {
       add({
         id: `new_recurring:${s.key}`,
         type: "new_recurring",
@@ -207,16 +231,19 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
   }
 
   if (forecast && forecast.target !== null && forecast.dayOfPeriod >= 5) {
-    const over = forecast.mid - forecast.target;
+    // What the user marked one-time is no reason to warn again.
+    const mid = forecast.mid - forecast.oneTime;
+    const over = mid - forecast.target;
     // Against a plan, a small overshoot matters; against "typical" only a big one.
     const planned = forecast.targetSource !== "typical";
-    if (planned ? forecast.mid > forecast.target * 1.03 : forecast.mid > forecast.target * 1.25 && over >= 1000) {
+    if (planned ? mid > forecast.target * 1.03 : mid > forecast.target * 1.25 && over >= 1000) {
       add({
         id: `forecast_over:${forecast.periodStart}`,
         type: "forecast_over",
-        severity: forecast.low > forecast.target ? "alert" : "warn",
+        severity: forecast.low - forecast.oneTime > forecast.target ? "alert" : "warn",
         score: over * 2.5 + 300,
         params: { low: forecast.low, high: forecast.high, target: forecast.target, end: forecast.periodEnd, over: Math.round(over), source: forecast.targetSource },
+        oneTime: culprit(over),
       });
     } else if (planned && forecast.high < forecast.target * 0.92 && forecast.dayOfPeriod >= 10) {
       add({
@@ -236,6 +263,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
       severity: b.over ? "alert" : "warn",
       score: (b.projected - b.budget) * 2 + 150,
       params: { category: b.name, budget: b.budget, spent: b.spent, projected: b.projected, over: b.over ? 1 : 0 },
+      oneTime: culprit(Math.max(b.spent, b.projected) - b.budget, b.categoryId),
       link: { categoryId: b.categoryId, from: forecast?.periodStart, to: forecast?.periodEnd },
     });
   }
@@ -251,6 +279,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
       severity: "warn",
       score: u.excess * 1.8,
       params: { category: u.name, amount: u.amount, typical: u.typical, excess: u.excess },
+      oneTime: culprit(u.excess, u.categoryId),
       link: { categoryId: u.categoryId, from: forecast?.periodStart, to: today },
       feedback: { key, action: "not_unusual" },
     });
@@ -265,6 +294,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
       severity: "info",
       score: -l.row.amount * 0.5,
       params: { merchant: l.row.description, amount: -l.row.amount, date: l.row.day, firstTime: l.firstTime ? 1 : 0, category: l.row.categoryName },
+      oneTime: l.row.kind === "expense" ? { id: l.row.id, merchant: l.row.description, amount: -l.row.amount } : undefined,
       link: { search: l.row.description, from: l.row.day, to: l.row.day },
       feedback: { key, action: "not_unusual" },
     });
@@ -350,6 +380,12 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
       params: { a: m.a.name, b: m.b.name },
       link: { anchor: "merge" },
     });
+  }
+
+  for (const i of patternInsights({ rows, ctx, catalog, series, keys, forecast, income })) {
+    // Money can't look free in a period that's heading over.
+    if (i.type === "spare_money" && all.some((x) => x.type === "forecast_over")) continue;
+    add(i);
   }
 
   const visible = all.filter((i) => !feedback.hidden.has(i.id)).sort((a, b) => b.score - a.score);

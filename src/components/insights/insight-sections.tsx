@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Ban, CalendarClock, MoreHorizontal, RotateCcw, X } from "lucide-react";
 import type { Locale } from "@/i18n/routing";
 import type {

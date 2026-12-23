@@ -6,12 +6,14 @@ import { Check, Copy, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthApiError } from "@/lib/auth-api";
+import { KeyPromptError } from "@/lib/webauthn";
 import { cn } from "@/lib/utils";
 
 /** The translated message for an auth API error, falling back to the server's text. */
 export function useAuthErrorMessage() {
   const t = useTranslations("auth.errors");
   return (err: unknown): string => {
+    if (err instanceof KeyPromptError) return t(`key_${err.reason}`);
     if (err instanceof AuthApiError && err.code && t.has(err.code)) return t(err.code);
     return err instanceof Error ? err.message : t("generic");
   };

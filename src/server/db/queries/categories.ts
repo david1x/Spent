@@ -4,12 +4,12 @@ import { getDb } from "../index";
 import type { Category, CategoryKind } from "@/lib/types";
 
 const CATEGORY_COLUMNS =
-  "id, parent_id as parentId, name, color, icon, kind, budget_mode as budgetMode, description, counts_in_spending as countsInSpending";
+  "id, parent_id as parentId, name, color, icon, kind, budget_mode as budgetMode, description, counts_in_spending as countsInSpending, (SELECT json_group_object(l.locale, l.label) FROM category_labels l WHERE l.category_id = categories.id) as labels";
 
-type CategoryRow = Omit<Category, "countsInSpending"> & { countsInSpending: number };
+type CategoryRow = Omit<Category, "countsInSpending" | "labels"> & { countsInSpending: number; labels: string };
 
 function mapCategory(row: CategoryRow): Category {
-  return { ...row, countsInSpending: row.countsInSpending === 1 };
+  return { ...row, countsInSpending: row.countsInSpending === 1, labels: JSON.parse(row.labels) as Category["labels"] };
 }
 
 export function getAllCategories(
@@ -274,6 +274,7 @@ export function createParentCategory(
     budgetMode: "budgeted",
     description,
     countsInSpending: true,
+    labels: {},
   };
 }
 
@@ -376,6 +377,7 @@ export function ensureCategory(
     budgetMode: "budgeted",
     description: null,
     countsInSpending: true,
+    labels: {},
   };
 }
 

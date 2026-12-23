@@ -15,7 +15,7 @@ import { useSyncErrorText } from "@/lib/sync-error-text";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { startSync, submitSyncOtp } from "@/lib/api";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { RefreshCw } from "lucide-react";
 import {
   SyncProgressDialog,
@@ -50,17 +50,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [aiWarning, setAiWarning] = useState<string | null>(null);
   const syncingRef = useRef(false);
-  const failedRef = useRef(false);
   const [watching, setWatching] = useState<number | null>(null);
   const errorText = useSyncErrorText();
-
-  useEffect(() => {
-    if (!done || !dialogOpen) return;
-    // A failure has a reason to read, and a picture being watched shouldn't vanish.
-    if (aiWarning || failedRef.current || watching != null) return;
-    const timer = setTimeout(() => setDialogOpen(false), 3500);
-    return () => clearTimeout(timer);
-  }, [done, dialogOpen, aiWarning, watching]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
@@ -90,7 +81,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setSummary(null);
       setAiWarning(null);
       setDialogOpen(true);
-      failedRef.current = false;
       setWatching(null);
 
       startSync(credentialId, (event) => {
@@ -125,7 +115,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             updated: (event.data.updated as number) ?? 0,
             errorMessage,
           });
-          if (!ok) failedRef.current = true;
         } else if (event.type === "stage") {
           setStage((event.data.stage as string) ?? null);
         } else if (event.type === "complete") {
@@ -139,11 +128,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           finish();
           setAiWarning(warning ?? null);
           if (warning) {
-            toast.warning(t("aiCategorizationIssue"), {
-              description: warning,
-              duration: 6000,
-              closeButton: true,
-            });
+            toast.warning(t("aiCategorizationIssue"), { description: warning });
           }
           // A sync touches nearly every view (balances, budgets, bank health,
           // review queue), so refresh whatever is mounted.
@@ -152,11 +137,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           const message = event.data.message as string;
           finish();
           setDialogOpen(false);
-          toast.error(message, {
-            duration: Infinity,
-            closeButton: true,
-            description: t("checkDevTerminal"),
-          });
+          toast.error(message, { description: t("checkDevTerminal") });
           queryClient.invalidateQueries({ queryKey: ["home"] });
           queryClient.invalidateQueries({ queryKey: ["activity"] });
         }

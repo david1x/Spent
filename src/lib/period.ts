@@ -87,6 +87,36 @@ export function periodsEndingWith(last: Period, count: number, startDay: number)
   return { start: first.start, end: last.end };
 }
 
+/** Whole stretches of the year the Budgets page steps through. */
+export type YearBlock = "quarter" | "half" | "year";
+
+const BLOCK_MONTHS: Record<YearBlock, number> = { quarter: 3, half: 6, year: 12 };
+
+/** The quarter, half or whole year `date` falls in, made of whole budget periods. */
+export function blockContaining(date: Date, block: YearBlock, startDay: number): Period {
+  const { start } = periodContaining(date, startDay);
+  const n = BLOCK_MONTHS[block];
+  const first = start.getMonth() - (start.getMonth() % n);
+  return {
+    start: new Date(start.getFullYear(), first, startDay),
+    end: new Date(start.getFullYear(), first + n, startDay - 1),
+  };
+}
+
+export function shiftBlock(span: Period, block: YearBlock, n: number, startDay: number): Period {
+  const { start } = span;
+  return blockContaining(
+    new Date(start.getFullYear(), start.getMonth() + n * BLOCK_MONTHS[block], startDay),
+    block,
+    startDay
+  );
+}
+
+/** Which one it is within its year: 1 to 4 for quarters, 1 or 2 for halves. */
+export function blockNumber(span: Period, block: YearBlock): number {
+  return Math.floor(span.start.getMonth() / BLOCK_MONTHS[block]) + 1;
+}
+
 /** Parses a "YYYY-MM-DD" day as local midnight, or null when malformed. */
 export function parseISODay(value: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

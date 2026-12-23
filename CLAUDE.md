@@ -54,6 +54,10 @@ Key priorities (in order):
 - `src/server/scrapers/instrument.ts` - hooks the fallback lookup and the live preview into any of the library's browser scrapers
 - `src/server/sync/preview.ts` - live view of a sync's browser, memory only, owner only
 - `src/server/db/queries/manual.ts` - accounts kept by hand (provider `manual`), typed-in transactions, transfers, splits, merging with the bank's row
+- `src/server/auth/` - optional sign-in: `index.ts` (accounts, sessions, second step), `webauthn.ts` (checks security keys, no library), `security-keys.ts` (their table)
+- `src/server/insights/patterns.ts` + `holidays.ts` - seasonal and forward-looking insights; one-time expenses never count as normal
+- `src/lib/toast.ts` - use this instead of importing `toast` from sonner (countdown bar, length from settings)
+- `src/lib/category-dictionary.ts` + `src/components/category-labels.tsx` - category names per language; never render `category.name` directly
 - `src/server/ai/factory.ts` - returns ClaudeProvider, OllamaProvider, or null
 - `src/server/ai/prompts.ts` - the categorization prompt (shared between Claude and Ollama)
 - `src/app/api/sync/route.ts` - SSE streaming sync route

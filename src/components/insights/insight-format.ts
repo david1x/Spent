@@ -31,6 +31,17 @@ export function monthYear(iso: string, locale: Locale): string {
   return parseLocalDate(iso).toLocaleDateString(bcpFor(locale), { month: "long", year: "numeric" });
 }
 
+/** "January", for a finding about a month near today. */
+function month(iso: string, locale: Locale): string {
+  return parseLocalDate(iso).toLocaleDateString(bcpFor(locale), { month: "long" });
+}
+
+/** 0 is Sunday. */
+function weekday(n: number, locale: Locale): string {
+  // 4 January 2026 is a Sunday.
+  return new Date(2026, 0, 4 + n).toLocaleDateString(bcpFor(locale), { weekday: "long" });
+}
+
 export function cadenceLabel(c: RecurringCadence | string, t: InsightsT): string {
   return t(`cadence.${c}` as "cadence.monthly");
 }
@@ -175,6 +186,103 @@ export function insightText(
       return {
         title: t("feed.charged_after_cancel.title", { merchant }),
         detail: t("feed.charged_after_cancel.detail", { amount: m("amount"), date: d("date"), cancelledAt: d("cancelledAt") }),
+      };
+    case "season_category":
+      return {
+        title: t("feed.season_category.title", { category: cat("category"), month: month(str(p.month), locale) }),
+        detail: t(num(p.years) === 2 ? "feed.season_category.detail_two" : "feed.season_category.detail", {
+          month: month(str(p.month), locale),
+          amount: m("amount"),
+          usual: num(p.usual) < 50 ? t("feed.season_category.nothing") : t("feed.season_category.about", { amount: m("usual") }),
+          perWeek: m("perWeek"),
+        }),
+      };
+    case "season_month":
+      return {
+        title: t("feed.season_month.title", { month: month(str(p.month), locale) }),
+        detail: t(p.category ? "feed.season_month.detail" : "feed.season_month.detail_plain", {
+          amount: m("amount"),
+          usual: m("usual"),
+          category: cat("category"),
+          perWeek: m("perWeek"),
+        }),
+      };
+    case "holiday_ahead": {
+      const holiday = t(`feed.holiday_ahead.${str(p.holiday)}` as "feed.holiday_ahead.passover");
+      return {
+        title: t("feed.holiday_ahead.title", { holiday, date: d("date") }),
+        detail: t(p.category ? "feed.holiday_ahead.detail" : "feed.holiday_ahead.detail_plain", {
+          extra: m("extra"),
+          category: cat("category"),
+          perWeek: m("perWeek"),
+        }),
+      };
+    }
+    case "big_charge_ahead":
+      return {
+        title: t("feed.big_charge_ahead.title", { merchant, amount: m("amount") }),
+        detail: t(num(p.guess) === 1 ? "feed.big_charge_ahead.detail_guess" : "feed.big_charge_ahead.detail", {
+          date: d("date"),
+          perWeek: m("perWeek"),
+        }),
+      };
+    case "category_up":
+    case "category_down":
+      return {
+        title: t(`feed.${insight.type}.title`, { category: cat("category") }),
+        detail: t(`feed.${insight.type}.detail`, { now: m("now"), then: m("then"), yearly: m("yearly") }),
+      };
+    case "small_purchases":
+      return {
+        title: t("feed.small_purchases.title", { total: m("total") }),
+        detail: t(p.merchant ? "feed.small_purchases.detail_top" : "feed.small_purchases.detail", {
+          count: num(p.count),
+          limit: m("limit"),
+          month: month(str(p.month), locale),
+          merchant,
+          times: num(p.times),
+        }),
+      };
+    case "weekday_peak":
+      return {
+        title: t("feed.weekday_peak.title", { weekday: weekday(num(p.weekday), locale) }),
+        detail: t("feed.weekday_peak.detail", { amount: m("amount"), other: m("other") }),
+      };
+    case "merchant_more":
+      return {
+        title: t("feed.merchant_more.title", { merchant }),
+        detail: t("feed.merchant_more.detail", { count: num(p.count), amount: m("amount"), usual: m("usual") }),
+      };
+    case "spending_over_income":
+      return {
+        title: t("feed.spending_over_income.title"),
+        detail: t("feed.spending_over_income.detail", { count: num(p.count), gap: m("gap") }),
+      };
+    case "kept_more":
+    case "kept_less":
+      return num(p.pct) < 0
+        ? {
+            title: t("feed.kept_less.title_minus", { month: month(str(p.month), locale) }),
+            detail: t("feed.kept_less.detail_minus", { gap: money(-num(p.kept), locale), usual: num(p.usual) }),
+          }
+        : {
+            title: t(`feed.${insight.type}.title`, { pct: num(p.pct), month: month(str(p.month), locale) }),
+            detail: t(`feed.${insight.type}.detail`, { kept: m("kept"), usual: num(p.usual) }),
+          };
+    case "lowest_month":
+      return {
+        title: t("feed.lowest_month.title", { month: month(str(p.month), locale) }),
+        detail: t("feed.lowest_month.detail", { amount: m("amount"), usual: m("usual"), count: num(p.count) }),
+      };
+    case "spare_money":
+      return {
+        title: t("feed.spare_money.title", { amount: m("amount") }),
+        detail: t("feed.spare_money.detail", { earned: m("earned"), high: m("high"), end: d("end") }),
+      };
+    case "small_subscriptions":
+      return {
+        title: t("feed.small_subscriptions.title", { yearly: m("yearly") }),
+        detail: t("feed.small_subscriptions.detail", { count: num(p.count), monthly: m("monthly") }),
       };
     case "merchant_merge":
       return {

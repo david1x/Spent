@@ -7,6 +7,7 @@ import {
   setChargedAmount,
   ChargedAmountError,
   setTransactionSpread,
+  setTransactionOneTime,
   SpreadError,
 } from "@/server/db/queries/transactions";
 import { recordMerchantCategory, sameMerchantTransactionIds } from "@/server/lib/merchant-memory";
@@ -52,6 +53,7 @@ export async function PATCH(
     applyNameToMerchant?: unknown;
     chargedAmount?: unknown;
     spreadMonths?: unknown;
+    oneTime?: unknown;
   };
 
   const numericId = Number(id);
@@ -69,6 +71,16 @@ export async function PATCH(
     } catch (err) {
       if (err instanceof SpreadError) return NextResponse.json({ error: err.message }, { status: 400 });
       throw err;
+    }
+    return NextResponse.json({ success: true });
+  }
+
+  if ("oneTime" in body) {
+    if (typeof body.oneTime !== "boolean") {
+      return NextResponse.json({ error: "oneTime must be true or false" }, { status: 400 });
+    }
+    if (!setTransactionOneTime(workspaceId, numericId, body.oneTime)) {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
     }
     return NextResponse.json({ success: true });
   }

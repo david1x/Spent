@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useSyncErrorText } from "@/lib/sync-error-text";
 import { startSync, type SyncProgressEvent } from "@/lib/api";
 import { BANK_PROVIDERS } from "@/lib/types";
@@ -54,16 +54,11 @@ export function useBankSync() {
             (event.data.label as string | undefined) ??
             (event.data.provider as string | undefined) ??
             t("aBank");
-          toast.warning(t("needsCode", { name: label }), {
-            description: t("needsCodeHint"),
-            duration: 12000,
-            closeButton: true,
-          });
+          toast.warning(t("needsCode", { name: label }), { description: t("needsCodeHint") });
         } else if (event.type === "provider-done" && event.data.ok === false) {
           toast.error(
             errorText(event.data.errorMessage as string | undefined) ??
-              t("didntSync", { name: (event.data.label as string | undefined) ?? t("aBank") }),
-            { duration: 12_000, closeButton: true }
+              t("didntSync", { name: (event.data.label as string | undefined) ?? t("aBank") })
           );
         } else if (event.type === "provider-2fa-manual") {
           setState((prev) => ({
@@ -100,10 +95,7 @@ export function useBankSync() {
             ...prev,
             [credentialId]: { syncing: false, stage: "" },
           }));
-          toast.error((event.data.message as string) ?? t("rowFailed"), {
-            duration: Infinity,
-            closeButton: true,
-          });
+          toast.error((event.data.message as string) ?? t("rowFailed"));
         }
       }, cards);
     },

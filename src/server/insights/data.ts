@@ -31,6 +31,8 @@ export interface InsightRow {
   status: "completed" | "pending";
   /** Counts toward spending and income totals (not excluded, not a transfer category). */
   counted: boolean;
+  /** Marked one-time by the user: spent, but no sign of what's usual. */
+  oneTime: boolean;
 }
 
 /** History the engine reads: enough for annual subscriptions seen twice. */
@@ -44,7 +46,7 @@ export function loadInsightRows(workspaceId: number, today: Date): InsightRow[] 
               t.category_id, c.name AS category_name, c.color AS category_color,
               t.kind, t.type, t.installment_number, t.installment_total,
               t.original_amount, t.original_currency, t.credential_id, t.account_number, t.provider,
-              t.status,
+              t.status, t.one_time,
               CASE WHEN t.kind != 'transfer' AND ${countedSql("t")} THEN 1 ELSE 0 END AS counted
        FROM transactions t
        LEFT JOIN categories c ON c.id = t.category_id
@@ -76,5 +78,6 @@ export function loadInsightRows(workspaceId: number, today: Date): InsightRow[] 
     provider: r.provider as string,
     status: r.status as InsightRow["status"],
     counted: r.counted === 1,
+    oneTime: r.one_time === 1,
   }));
 }

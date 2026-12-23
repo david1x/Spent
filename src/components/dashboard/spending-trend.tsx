@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { CalendarRange, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChartTooltip, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import { formatK, formatNumberWhole, formatWhole } from "@/components/home/home-format";
 import { getSpendingTrend } from "@/lib/api";
@@ -25,9 +27,10 @@ import {
   shiftPeriod,
   type Period,
 } from "@/lib/period";
+import { useStored, writeStored } from "@/lib/stored";
 import { cn } from "@/lib/utils";
 import { BudgetDetailSheet } from "./budget-detail-sheet";
-import type { SpendingTrend, TrendCategory, TrendPeriod } from "@/lib/types";
+import type { SpendingTrend, TrendCategory, TrendPeriod, TrendUnit } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { BudgetEditPopover } from "@/components/budget/budget-edit-popover";
 
@@ -215,33 +218,161 @@ interface Named extends TrendCategory {
   label: string;
 }
 
-function periodLabel(p: TrendPeriod, bcp: string, style: "short" | "long"): string {
+function periodLabel(p: TrendPeriod, bcp: string, style: "short" | "long", unit: TrendUnit = "month"): string {
   const d = parseISODay(p.from) ?? new Date();
+  if (unit === "day") {
+    return style === "long"
+      ? d.toLocaleDateString(bcp, { weekday: "long", day: "numeric", month: "long" })
+      : String(d.getDate());
+  }
+  if (unit === "week") {
+    const end = parseISODay(p.to) ?? d;
+    if (style === "long") return formatRangeLabel(d, end, bcp === "he-IL" ? "he" : "en");
+    return d.getDate() === end.getDate() ? String(d.getDate()) : `${d.getDate()}–${end.getDate()}`;
+  }
   return d.toLocaleDateString(bcp, style === "long" ? { month: "long", year: "numeric" } : { month: "short" });
 }
 
+/** Days of a period that are behind us (today included). */
+function elapsedDays(periods: TrendPeriod[]): number {
+  const today = new Date();
+  return periods.reduce((sum, p) => {
+    const from = parseISODay(p.from)!;
+    const to = parseISODay(p.to)!;
+    const end = to < today ? to : today;
+    return sum + Math.max(0, Math.floor((end.getTime() - from.getTime()) / 86_400_000) + 1);
+  }, 0);
+}
+
+const parseUnitChoice = (raw: string): TrendUnit | null =>
+  raw === "day" || raw === "week" || raw === "month" ? raw : null;
+
+/** The bar size picked for a view, remembered per view in this browser. */
+function useUnit(view: string, units: TrendUnit[]): [TrendUnit, (u: TrendUnit) => void] {
+  const key = `spent.budgets.unit.${view}`;
+  const stored = useStored(key, parseUnitChoice, units[0]);
+  return [units.includes(stored) ? stored : units[0], (u) => writeStored(key, u)];
+}
+
+function UnitToggle({
+  units,
+  value,
+  onChange,
+}: {
+  units: TrendUnit[];
+  value: TrendUnit;
+  onChange: (u: TrendUnit) => void;
+}) {
+  const t = useTranslations("dashboard.trend");
+  if (units.length < 2) return null;
+  return (
+    <Tabs value={value} onValueChange={(v) => onChange(v as TrendUnit)}>
+      <TabsList>
+        {units.map((u) => (
+          <TabsTrigger key={u} value={u} className="px-2.5">
+            {t(`unit.${u}`)}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+}
+
+function useNamed(data: SpendingTrend | undefined): Named[] {
+  const tCat = useTranslations("categoriesSeeded");
+  return useMemo(
+    () => (data?.categories ?? []).map((c) => ({ ...c, label: translateCategoryName(c.name, tCat) })),
+    [data, tCat]
+  );
+}
+
+function useTrend(from: string, to: string, unit: TrendUnit, enabled = true) {
+  return useQuery({
+    queryKey: ["summary-trend", from, to, unit],
+    queryFn: () => getSpendingTrend({ from, to, unit }),
+    enabled,
+    // Switching between weeks and months keeps the page still.
+    placeholderData: keepPreviousData,
+  });
+}
+
+function transactionsHref(range: { from: string; to: string }, categoryId?: number): string {
+  const sp = new URLSearchParams({ from: range.from, to: range.to });
+  if (categoryId !== undefined) sp.set("category", String(categoryId));
+  return `/transactions?${sp}`;
+}
+
+/**
+ * The month view's own spread: the same bars and shaded grid as the longer
+ * views, cut into the weeks (or days) of one budget period.
+ */
+export function MonthSpread({ from, to }: { from: string; to: string }) {
+  const t = useTranslations("dashboard.trend");
+  const router = useRouter();
+  const [unit, setUnit] = useUnit("month", ["week", "day"]);
+  const weeks = useTrend(from, to, "week");
+  const days = useTrend(from, to, "day", unit === "day");
+  const categories = useNamed(weeks.data);
+  const [detail, setDetail] = useState<number | null>(null);
+
+  if (weeks.isLoading) return <Skeleton className="h-96 rounded-3xl" />;
+  if (!weeks.data || weeks.data.periods.every((p) => p.spent === 0)) return null;
+  const daily = unit === "day" && days.data && !days.isPlaceholderData;
+  const bars = daily ? days.data : weeks.data;
+
+  return (
+    <div className="grid gap-6 min-[1400px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <PeriodBars
+        data={bars}
+        unit={daily ? "day" : "week"}
+        categories={categories}
+        title={t(daily ? "daysTitle" : "weeksTitle")}
+        subtitle={t(daily ? "daysSubtitle" : "weeksSubtitle")}
+        action={<UnitToggle units={["week", "day"]} value={unit} onChange={setUnit} />}
+        onOpen={(p) => router.push(transactionsHref(p))}
+      />
+      <CategoryGrid
+        data={weeks.data}
+        unit="week"
+        single
+        categories={categories}
+        onOpen={(categoryId, range) =>
+          router.push(transactionsHref(range, categoryId))
+        }
+        onOpenRow={setDetail}
+      />
+      <BudgetDetailSheet categoryId={detail} from={from} to={to} onClose={() => setDetail(null)} />
+    </div>
+  );
+}
+
 export function SpendingTrendView({
+  view,
   from,
   to,
+  units = ["month"],
+  previous,
   onOpenMonth,
 }: {
+  /** Names the view, to remember its bar size. */
+  view: string;
   from: string;
   to: string;
+  /** Bar sizes to offer, the usual one first. */
+  units?: TrendUnit[];
+  /** The stretch before this one, for the headline's comparison. */
+  previous?: { from: string; to: string; label: string };
   /** Switches the page to one period's month view. */
   onOpenMonth: (day: Date) => void;
 }) {
   const t = useTranslations("dashboard.trend");
-  const tCat = useTranslations("categoriesSeeded");
-  const query = useQuery({
-    queryKey: ["summary-trend", from, to],
-    queryFn: () => getSpendingTrend({ from, to }),
-  });
+  const router = useRouter();
+  const [unit, setUnit] = useUnit(view, units);
+  const query = useTrend(from, to, "month");
+  const parts = useTrend(from, to, unit, unit !== "month");
+  const before = useTrend(previous?.from ?? from, previous?.to ?? to, "month", previous !== undefined);
   const [detail, setDetail] = useState<{ categoryId: number; from: string; to: string } | null>(null);
-
-  const categories: Named[] = useMemo(
-    () => (query.data?.categories ?? []).map((c) => ({ ...c, label: translateCategoryName(c.name, tCat) })),
-    [query.data, tCat]
-  );
+  const categories = useNamed(query.data);
 
   if (query.isLoading || !query.data) {
     return (
@@ -253,6 +384,9 @@ export function SpendingTrendView({
   }
 
   const data = query.data;
+  const ready = unit !== "month" && parts.data !== undefined && !parts.isPlaceholderData;
+  const shown = ready ? parts.data! : data;
+  const shownUnit: TrendUnit = ready ? unit : "month";
   if (data.periods.every((p) => p.spent === 0)) {
     return (
       <div className="rounded-3xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
@@ -263,12 +397,35 @@ export function SpendingTrendView({
 
   return (
     <div className="space-y-6">
-      <TrendHero data={data} />
-      <MonthlyBars data={data} categories={categories} onOpenMonth={onOpenMonth} />
-      <CategoryGrid
+      <TrendHero
         data={data}
+        previous={
+          previous && before.data && !before.isPlaceholderData
+            ? { label: previous.label, spent: before.data.periods.reduce((s, p) => s + p.spent, 0) }
+            : undefined
+        }
+      />
+      <PeriodBars
+        data={shown}
+        unit={shownUnit}
         categories={categories}
-        onOpen={(categoryId, range) => setDetail({ categoryId, ...range })}
+        title={t(shownUnit === "month" ? "barsTitle" : "weeksTitle")}
+        subtitle={t(shownUnit === "month" ? "barsSubtitle" : "weeksSubtitle")}
+        action={<UnitToggle units={units} value={unit} onChange={setUnit} />}
+        onOpen={(p) =>
+          shownUnit === "month" ? onOpenMonth(parseISODay(p.from)!) : router.push(transactionsHref(p))
+        }
+      />
+      <CategoryGrid
+        data={shown}
+        unit={shownUnit}
+        categories={categories}
+        onOpen={(categoryId, range) =>
+          shownUnit === "month"
+            ? setDetail({ categoryId, ...range })
+            : router.push(transactionsHref(range, categoryId))
+        }
+        onOpenRow={(categoryId) => setDetail({ categoryId, from: data.periods[0].from, to: data.periods[data.periods.length - 1].to })}
       />
       <BudgetDetailSheet
         categoryId={detail?.categoryId ?? null}
@@ -283,7 +440,13 @@ export function SpendingTrendView({
 // ---------------------------------------------------------------------------
 // Headline
 
-function TrendHero({ data }: { data: SpendingTrend }) {
+function TrendHero({
+  data,
+  previous,
+}: {
+  data: SpendingTrend;
+  previous?: { label: string; spent: number };
+}) {
   const t = useTranslations("dashboard.trend");
   const locale = useLocale() as Locale;
   const bcp = locale === "he" ? "he-IL" : "en-IL";
@@ -295,7 +458,7 @@ function TrendHero({ data }: { data: SpendingTrend }) {
   const full = periods.filter((p) => !p.inProgress);
   const basis = full.length > 0 ? full : periods;
   // The median: one unusual month (a big cash withdrawal) shouldn't set the typical one.
-  const sorted = basis.map((p) => p.spent).sort((a, b) => a - b);
+  const sorted = basis.map((p) => p.spent - p.oneTime).sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   const average = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   const highest = basis.reduce((a, b) => (b.spent > a.spent ? b : a));
@@ -307,7 +470,10 @@ function TrendHero({ data }: { data: SpendingTrend }) {
   const stats: { label: string; value: string; note?: string }[] = [
     { label: t("statAverage"), value: formatWhole(average, locale) },
     { label: t("statHighest"), value: formatWhole(highest.spent, locale), note: periodLabel(highest, bcp, "long") },
-    { label: t("statLowest"), value: formatWhole(lowest.spent, locale), note: periodLabel(lowest, bcp, "long") },
+    // Stepping through quarters or years, the one before says more than the lowest month.
+    previous && previous.spent > 0
+      ? { label: previous.label, value: formatWhole(previous.spent, locale) }
+      : { label: t("statLowest"), value: formatWhole(lowest.spent, locale), note: periodLabel(lowest, bcp, "long") },
     { label: t("statIncome"), value: formatWhole(income, locale) },
   ];
 
@@ -359,14 +525,22 @@ function niceScale(max: number): { top: number; ticks: number[] } {
   return { top, ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step) };
 }
 
-function MonthlyBars({
+function PeriodBars({
   data,
+  unit,
   categories,
-  onOpenMonth,
+  title,
+  subtitle,
+  action,
+  onOpen,
 }: {
   data: SpendingTrend;
+  unit: TrendUnit;
   categories: Named[];
-  onOpenMonth: (day: Date) => void;
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+  onOpen: (p: TrendPeriod) => void;
 }) {
   const t = useTranslations("dashboard.trend");
   const locale = useLocale() as Locale;
@@ -375,9 +549,15 @@ function MonthlyBars({
   const [hovered, setHovered] = useState<number | null>(null);
 
   const stacked = categories.slice(0, STACKED_CATEGORIES);
-  const { periods, monthlyTarget } = data;
+  const { periods } = data;
+  // The target is a month's; next to a week or a day it would say nothing.
+  const monthlyTarget = unit === "month" ? data.monthlyTarget : 0;
   const { top, ticks } = niceScale(Math.max(monthlyTarget, ...periods.map((p) => p.spent)));
   const pct = (v: number) => `${(v / top) * 100}%`;
+  const dense = periods.length > 14;
+  const gap = dense ? "gap-0.5 sm:gap-1" : "gap-1.5 sm:gap-2";
+  // Crowded bars name every few of them.
+  const labelEvery = dense ? Math.ceil(periods.length / 12) : 1;
 
   const segmentsOf = (p: TrendPeriod) => {
     const own = stacked.map((c) => ({ key: String(c.categoryId), color: c.color, label: c.label, value: p.byCategory[c.categoryId] ?? 0 }));
@@ -406,17 +586,20 @@ function MonthlyBars({
     }
     return (
       <TipBody
-        title={`${periodLabel(p, bcp, "long")}${p.inProgress ? ` · ${t("soFar")}` : ""}`}
+        title={`${periodLabel(p, bcp, "long", unit)}${p.inProgress && unit !== "day" ? ` · ${t("soFar")}` : ""}`}
         rows={rows}
       />
     );
   };
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
-      <div className="mb-6">
-        <h2 className="font-serif text-2xl">{t("barsTitle")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("barsSubtitle")}</p>
+    <section className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl">{title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+        </div>
+        {action}
       </div>
 
       <div ref={containerRef} className="relative">
@@ -449,7 +632,7 @@ function MonthlyBars({
             </div>
           ) : null}
 
-          <div className="relative flex h-full items-end gap-1.5 sm:gap-2" onMouseLeave={() => { hide(); setHovered(null); }}>
+          <div className={cn("relative flex h-full items-end", gap)} onMouseLeave={() => { hide(); setHovered(null); }}>
             {periods.map((p, i) => {
               const segments = segmentsOf(p);
               const dim = hovered != null && hovered !== i;
@@ -467,8 +650,8 @@ function MonthlyBars({
                     show(e.currentTarget.querySelector("[data-bar]") ?? e.currentTarget, tipFor(p));
                   }}
                   onBlur={() => { hide(); setHovered(null); }}
-                  onClick={() => onOpenMonth(parseISODay(p.from)!)}
-                  aria-label={`${periodLabel(p, bcp, "long")}: ${formatWhole(p.spent, locale)}`}
+                  onClick={() => onOpen(p)}
+                  aria-label={`${periodLabel(p, bcp, "long", unit)}: ${formatWhole(p.spent, locale)}`}
                 >
                   <div
                     data-bar
@@ -489,11 +672,24 @@ function MonthlyBars({
           </div>
         </div>
 
-        {/* Month labels; the year shows on the first bar and on each January. */}
-        <div className="mt-2 flex gap-1.5 ps-10 sm:gap-2" aria-hidden>
+        {/* Month labels carry the year on the first bar and on each January; weeks and days, the month when it turns. */}
+        <div className={cn("mt-2 flex ps-10", gap)} aria-hidden>
           {periods.map((p, i) => {
             const d = parseISODay(p.from)!;
             const showYear = i === 0 || d.getMonth() === 0;
+            if (unit !== "month") {
+              const turns = i === 0 || d.getMonth() !== parseISODay(periods[i - 1].from)!.getMonth();
+              const named = i % labelEvery === 0;
+              return (
+                <div key={p.from} className="relative h-7 min-w-0 flex-1 text-[10px] leading-tight whitespace-nowrap text-muted-foreground">
+                  {/* Wider than a crowded bar, so it hangs centered under it. */}
+                  <div className={cn("absolute inset-x-0 flex flex-col items-center", hovered === i && "font-medium text-foreground")}>
+                    <bdi className={cn("tabular-nums", !named && hovered !== i && "invisible")}>{periodLabel(p, bcp, "short", unit)}</bdi>
+                    {turns ? <span>{d.toLocaleDateString(bcp, { month: "short" })}</span> : null}
+                  </div>
+                </div>
+              );
+            }
             return (
               <div key={p.from} className="min-w-0 flex-1 text-center text-[10px] leading-tight text-muted-foreground">
                 <div className={cn("truncate", hovered === i && "font-medium text-foreground")}>
@@ -546,12 +742,19 @@ function MonthlyBars({
 
 function CategoryGrid({
   data,
+  unit,
+  single = false,
   categories,
   onOpen,
+  onOpenRow,
 }: {
   data: SpendingTrend;
+  unit: TrendUnit;
+  /** The whole table is one month, so its totals compare to the monthly budgets. */
+  single?: boolean;
   categories: Named[];
   onOpen: (categoryId: number, range: { from: string; to: string }) => void;
+  onOpenRow: (categoryId: number) => void;
 }) {
   const t = useTranslations("dashboard.trend");
   const locale = useLocale() as Locale;
@@ -559,8 +762,17 @@ function CategoryGrid({
   const [showAll, setShowAll] = useState(false);
   const { periods } = data;
   const rows = showAll ? categories : categories.slice(0, GRID_ROWS);
-  const fullCount = Math.max(1, periods.filter((p) => !p.inProgress).length);
-  const whole = { from: periods[0].from, to: periods[periods.length - 1].to };
+  // Months average over the finished ones; weeks, which the span's edges cut
+  // short, over the days that passed.
+  const averageOf = (value: (p: TrendPeriod) => number) =>
+    unit === "month"
+      ? periods.reduce((s, p) => s + (p.inProgress ? 0 : value(p)), 0) /
+        Math.max(1, periods.filter((p) => !p.inProgress).length)
+      : (periods.reduce((s, p) => s + value(p), 0) / Math.max(7, elapsedDays(periods))) * 7;
+  const showBudget = unit === "month" || single;
+  // One month's few weeks sit beside the bars: the budget says more there than a weekly average.
+  const showAverage = !single;
+  const numberColumn = single ? "min-w-[3.5rem]" : "min-w-[4.5rem]";
   const uncategorized = periods.reduce((s, p) => s + p.uncategorized, 0);
   const showUncategorized = uncategorized >= 1;
   // Categories are top level here (a parent already includes its children), so this doesn't double count.
@@ -568,41 +780,51 @@ function CategoryGrid({
   const num = (v: number) => (v > 0 ? formatNumberWhole(v, locale) : "–");
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
+    <section className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
       <div className="mb-5">
         <h2 className="font-serif text-2xl">{t("gridTitle")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("gridSubtitle")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t(unit === "month" ? "gridSubtitle" : "gridSubtitleWeeks")}</p>
       </div>
 
-      <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8">
+      <div className="isolate -mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6 md:-mx-8 md:px-8">
         <table className="w-full border-separate border-spacing-[3px] text-xs tabular-nums">
           <thead>
             <tr className="text-muted-foreground">
               <th className="sticky start-0 z-10 bg-card pe-3 text-start font-medium">{t("gridCategory")}</th>
               {periods.map((p) => (
-                <th key={p.from} className="min-w-[3.75rem] px-1 pb-1 text-end font-medium">
-                  {periodLabel(p, bcp, "short")}
-                  {p.inProgress ? <span className="block text-[10px] font-normal">{t("soFar")}</span> : null}
+                <th key={p.from} className={cn("px-1 pb-1 text-end font-medium", single ? "min-w-[3.25rem]" : "min-w-[3.75rem]")}>
+                  <bdi>{periodLabel(p, bcp, "short", unit)}</bdi>
+                  {unit === "week" ? (
+                    <span className="block text-[10px] font-normal">
+                      {parseISODay(p.from)!.toLocaleDateString(bcp, { month: "short" })}
+                    </span>
+                  ) : p.inProgress ? (
+                    <span className="block text-[10px] font-normal">{t("soFar")}</span>
+                  ) : null}
                 </th>
               ))}
-              <th className="min-w-[4.5rem] ps-3 text-end font-medium">{t("gridAverage")}</th>
-              <th className="min-w-[4.5rem] ps-1 text-end font-medium">{t("gridBudget")}</th>
-              <th className="min-w-[4.5rem] ps-1 text-end font-medium">{t("gridTotal")}</th>
+              {showAverage ? (
+                <th className="min-w-[4.5rem] ps-3 text-end font-medium">{t(unit === "month" ? "gridAverage" : "gridAverageWeek")}</th>
+              ) : null}
+              {showBudget ? <th className={cn(numberColumn, "ps-1 text-end font-medium")}>{t("gridBudget")}</th> : null}
+              <th className={cn(numberColumn, "ps-1 text-end font-medium")}>{t("gridTotal")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((c) => {
               const values = periods.map((p) => p.byCategory[c.categoryId] ?? 0);
               const rowMax = Math.max(...values);
-              const average =
-                periods.reduce((s, p) => s + (p.inProgress ? 0 : (p.byCategory[c.categoryId] ?? 0)), 0) / fullCount;
+              const average = averageOf(
+                (p) => (p.byCategory[c.categoryId] ?? 0) - (p.oneTimeByCategory[c.categoryId] ?? 0)
+              );
+              const totalOver = single && c.monthlyBudget > 0 && c.total > c.monthlyBudget;
               return (
                 <tr key={c.categoryId}>
                   <th scope="row" className="sticky start-0 z-10 bg-card pe-3 text-start font-normal">
                     <button
                       type="button"
                       className="flex max-w-[11rem] items-center gap-2 rounded py-1 text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => onOpen(c.categoryId, whole)}
+                      onClick={() => onOpenRow(c.categoryId)}
                     >
                       <span className="size-2.5 shrink-0 rounded-full" style={{ background: c.color }} aria-hidden />
                       <span className="truncate">{c.label}</span>
@@ -610,7 +832,7 @@ function CategoryGrid({
                   </th>
                   {periods.map((p, i) => {
                     const v = values[i];
-                    const over = c.monthlyBudget > 0 && v > c.monthlyBudget;
+                    const over = unit === "month" && c.monthlyBudget > 0 && v > c.monthlyBudget;
                     // Shaded against the row's own busiest month, in the category's color.
                     const strength = rowMax > 0 && v > 0 ? 8 + (v / rowMax) * 42 : 0;
                     return (
@@ -637,7 +859,8 @@ function CategoryGrid({
                       </td>
                     );
                   })}
-                  <td className="ps-3 text-end text-muted-foreground">{num(average)}</td>
+                  {showAverage ? <td className="ps-3 text-end text-muted-foreground">{num(average)}</td> : null}
+                  {showBudget ? (
                   <td className="ps-1 text-end">
                     <BudgetEditPopover
                       categoryId={c.categoryId}
@@ -657,7 +880,13 @@ function CategoryGrid({
                       }
                     />
                   </td>
-                  <td className="ps-1 text-end font-medium">{num(c.total)}</td>
+                  ) : null}
+                  <td className="ps-1 text-end font-medium" title={totalOver ? t("overBudget", { amount: formatWhole(c.monthlyBudget, locale) }) : undefined}>
+                    {totalOver ? (
+                      <span className="me-1.5 inline-block size-1.5 rounded-full bg-[var(--status-over)] align-middle" aria-label={t("overBudgetShort")} />
+                    ) : null}
+                    {num(c.total)}
+                  </td>
                 </tr>
               );
             })}
@@ -671,8 +900,8 @@ function CategoryGrid({
                 {periods.map((p) => (
                   <td key={p.from} className="px-2 text-end">{num(p.uncategorized)}</td>
                 ))}
-                <td className="ps-3 text-end">{num(periods.reduce((s, p) => s + (p.inProgress ? 0 : p.uncategorized), 0) / fullCount)}</td>
-                <td />
+                {showAverage ? <td className="ps-3 text-end">{num(averageOf((p) => p.uncategorized))}</td> : null}
+                {showBudget ? <td /> : null}
                 <td className="ps-1 text-end">{num(uncategorized)}</td>
               </tr>
             ) : null}
@@ -683,12 +912,14 @@ function CategoryGrid({
               {periods.map((p) => (
                 <td key={p.from} className="border-t border-border px-2 pt-2 text-end">{num(p.spent)}</td>
               ))}
-              <td className="border-t border-border ps-3 pt-2 text-end">
-                {num(periods.reduce((s, p) => s + (p.inProgress ? 0 : p.spent), 0) / fullCount)}
-              </td>
-              <td className="border-t border-border ps-1 pt-2 text-end" title={t("gridBudgetTotal")}>
-                {num(totalBudget)}
-              </td>
+              {showAverage ? (
+                <td className="border-t border-border ps-3 pt-2 text-end">{num(averageOf((p) => p.spent - p.oneTime))}</td>
+              ) : null}
+              {showBudget ? (
+                <td className="border-t border-border ps-1 pt-2 text-end" title={t("gridBudgetTotal")}>
+                  {num(totalBudget)}
+                </td>
+              ) : null}
               <td className="border-t border-border ps-1 pt-2 text-end">{num(periods.reduce((s, p) => s + p.spent, 0))}</td>
             </tr>
             <tr className="text-muted-foreground">
@@ -698,8 +929,8 @@ function CategoryGrid({
               {periods.map((p) => (
                 <td key={p.from} className="px-2 text-end">{num(p.income)}</td>
               ))}
-              <td className="ps-3 text-end">{num(periods.reduce((s, p) => s + (p.inProgress ? 0 : p.income), 0) / fullCount)}</td>
-              <td />
+              {showAverage ? <td className="ps-3 text-end">{num(averageOf((p) => p.income))}</td> : null}
+              {showBudget ? <td /> : null}
               <td className="ps-1 text-end">{num(periods.reduce((s, p) => s + p.income, 0))}</td>
             </tr>
           </tfoot>
@@ -707,10 +938,14 @@ function CategoryGrid({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-[var(--status-over)]" aria-hidden />
-          {t("overBudgetLegend")}
-        </span>
+        {showBudget ? (
+          <span className="flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-[var(--status-over)]" aria-hidden />
+            {t("overBudgetLegend")}
+          </span>
+        ) : (
+          <span />
+        )}
         {categories.length > GRID_ROWS ? (
           <Button variant="ghost" size="sm" onClick={() => setShowAll((v) => !v)}>
             {showAll ? t("showFewer") : t("showAll", { count: categories.length })}

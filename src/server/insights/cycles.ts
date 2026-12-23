@@ -41,6 +41,11 @@ function isSpend(r: InsightRow): boolean {
   return r.counted && r.amount < 0 && r.status === "completed";
 }
 
+/** Spending that says something about the user's habits: without what they marked one-time. */
+function isUsual(r: InsightRow): boolean {
+  return isSpend(r) && !r.oneTime;
+}
+
 /** Complete past periods with data from their first day. */
 export function pastPeriods(ctx: CycleContext, count = LOOKBACK): PeriodSpan[] {
   const out: PeriodSpan[] = [];
@@ -81,7 +86,7 @@ export function computeForecast(
   }
 
   // Variable spending in the rest of each past period, from the same day on.
-  const variable = rows.filter((r) => isSpend(r) && !ctx.isFixed(r));
+  const variable = rows.filter((r) => isUsual(r) && !ctx.isFixed(r));
   const remainders: number[] = [];
   const soFarPast: number[] = [];
   for (const p of past) {
@@ -107,7 +112,12 @@ export function computeForecast(
   );
 
   const totals = past.map((p) => sum(rows.filter((r) => isSpend(r) && inSpan(r, p)), (r) => -r.amount));
-  const typical = totals.length >= 2 ? round(median(totals)) : null;
+  const usualTotals = past.map((p) => sum(rows.filter((r) => isUsual(r) && inSpan(r, p)), (r) => -r.amount));
+  const typical = usualTotals.length >= 2 ? round(median(usualTotals)) : null;
+  const oneTime = sum(
+    rows.filter((r) => isSpend(r) && r.oneTime && r.day >= cur.from && r.day <= ctx.today),
+    (r) => -r.amount
+  );
 
   let low: number;
   let mid: number;
@@ -135,6 +145,7 @@ export function computeForecast(
     dayOfPeriod: day,
     periodLength: length,
     spent: round(spent),
+    oneTime: round(oneTime),
     fixedRemaining: round(fixedRemaining),
     low: round(base + low),
     mid: round(base + mid),
@@ -165,13 +176,13 @@ export interface CategoryCatalog {
   budgets: Map<number, { amount: number; auto: boolean }>;
 }
 
-/** Spend per category over a span, optionally only up to day N of it. */
-function categoryTotals(rows: InsightRow[], s: PeriodSpan, uptoDay?: number, onlyVariable?: (r: InsightRow) => boolean) {
+/** Spend per category over a span, optionally only up to day N of it and only some rows. */
+function categoryTotals(rows: InsightRow[], s: PeriodSpan, uptoDay?: number, only?: (r: InsightRow) => boolean) {
   const totals = new Map<number, number>();
   for (const r of rows) {
     if (!isSpend(r) || r.categoryId === null || !inSpan(r, s)) continue;
     if (uptoDay !== undefined && daysBetween(s.from, r.day) + 1 > uptoDay) continue;
-    if (onlyVariable && !onlyVariable(r)) continue;
+    if (only && !only(r)) continue;
     totals.set(r.categoryId, (totals.get(r.categoryId) ?? 0) - r.amount);
   }
   return totals;
@@ -188,10 +199,10 @@ export function computeRecap(rows: InsightRow[], ctx: CycleContext, catalog: Cat
     rows.filter((r) => r.counted && r.amount > 0 && r.status === "completed" && inSpan(r, last)),
     (r) => r.amount
   );
-  const priorTotals = before.map((p) => sum(rows.filter((r) => isSpend(r) && inSpan(r, p)), (r) => -r.amount));
+  const priorTotals = before.map((p) => sum(rows.filter((r) => isUsual(r) && inSpan(r, p)), (r) => -r.amount));
 
   const lastByCat = categoryTotals(rows, last);
-  const priorByCat = before.map((p) => categoryTotals(rows, p));
+  const priorByCat = before.map((p) => categoryTotals(rows, p, undefined, isUsual));
   const drivers: RecapDriver[] = [];
   if (before.length >= 2) {
     const ids = new Set<number>([...lastByCat.keys(), ...priorByCat.flatMap((m) => [...m.keys()])]);
@@ -240,7 +251,7 @@ export function unusualCategories(rows: InsightRow[], ctx: CycleContext, catalog
   if (day < 5) return [];
   const past = pastPeriods(ctx, 6);
   if (past.length < 3) return [];
-  const variable = (r: InsightRow) => !ctx.isFixed(r);
+  const variable = (r: InsightRow) => !r.oneTime && !ctx.isFixed(r);
   const now = categoryTotals(rows, cur, day, variable);
   const prior = past.map((p) => categoryTotals(rows, p, day, variable));
   const out: UnusualCategory[] = [];
@@ -285,7 +296,8 @@ export function budgetPace(rows: InsightRow[], ctx: CycleContext, catalog: Categ
     // An automatic budget is an average, so only a clear overshoot counts.
     const margin = auto ? 1.25 : 1.1;
     const ids = withChildren(id, catalog);
-    const spentRows = rows.filter((r) => isSpend(r) && r.categoryId !== null && ids.has(r.categoryId) && r.day >= cur.from && r.day <= ctx.today);
+    // A one-time expense is in the budget's own numbers, but no reason to warn.
+    const spentRows = rows.filter((r) => isUsual(r) && r.categoryId !== null && ids.has(r.categoryId) && r.day >= cur.from && r.day <= ctx.today);
     // Fixed charges and one-offs count once; only everyday spending is
     // extrapolated to the end of the period.
     const once = (r: InsightRow) => ctx.isFixed(r) || -r.amount >= ONE_OFF;
@@ -306,7 +318,7 @@ export function budgetPace(rows: InsightRow[], ctx: CycleContext, catalog: Categ
 export function budgetSuggestions(rows: InsightRow[], ctx: CycleContext, catalog: CategoryCatalog): BudgetSuggestion[] {
   const past = pastPeriods(ctx, 6);
   if (past.length < 3) return [];
-  const perPeriod = past.map((p) => categoryTotals(rows, p));
+  const perPeriod = past.map((p) => categoryTotals(rows, p, undefined, isUsual));
   const out: BudgetSuggestion[] = [];
   for (const cat of catalog.byId.values()) {
     if (cat.kind !== "expense" || !cat.countsInSpending || cat.budgetMode === "budgeted") continue;

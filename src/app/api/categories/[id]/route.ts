@@ -6,6 +6,8 @@ import {
   updateCategoryCountsInSpending,
   updateCategoryDescription,
 } from "@/server/db/queries/categories";
+import { MAX_LABEL_LENGTH, setCategoryLabel } from "@/server/db/queries/category-labels";
+import { isLocale } from "@/i18n/routing";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -33,9 +35,23 @@ export async function PATCH(
     description?: unknown;
     parentId?: unknown;
     countsInSpending?: unknown;
+    /** A name in one language. Null goes back to the automatic one. */
+    label?: { locale?: unknown; text?: unknown } | null;
   };
 
   let applied = false;
+
+  if (typed.label != null) {
+    const { locale, text } = typed.label;
+    const label = typeof text === "string" ? text.trim() : null;
+    if (typeof locale !== "string" || !isLocale(locale) || (label !== null && label.length > MAX_LABEL_LENGTH)) {
+      return NextResponse.json({ error: "invalid label" }, { status: 400 });
+    }
+    if (!setCategoryLabel(workspaceId, categoryId, locale, label || null)) {
+      return NextResponse.json({ error: "not found" }, { status: 404 });
+    }
+    applied = true;
+  }
 
   if (typed.countsInSpending !== undefined) {
     if (typeof typed.countsInSpending !== "boolean") {

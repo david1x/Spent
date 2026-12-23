@@ -211,7 +211,7 @@ export function getAutoBudgetAverage(
         `SELECT category_id as categoryId, SUM(ABS(charged_amount)) as amount
          FROM spend_rows
          WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND category_id IS NOT NULL
-           AND kind = 'expense' AND ${countedSql()}
+           AND kind = 'expense' AND one_time = 0 AND ${countedSql()}
          GROUP BY category_id`
       )
       .all(workspaceId, from, to) as AutoSpend[];

@@ -69,14 +69,14 @@ export function largeCharges(
   for (const r of rows) {
     const k = keys.get(r.description) ?? r.description;
     if (!firstSeen.has(k)) firstSeen.set(k, r.day);
-    if (r.amount >= 0 || !r.counted || r.day < yearAgo) continue;
+    if (r.amount >= 0 || !r.counted || r.oneTime || r.day < yearAgo) continue;
     const list = byCategory.get(r.categoryId) ?? [];
     list.push(-r.amount);
     byCategory.set(r.categoryId, list);
   }
   const out: LargeCharge[] = [];
   for (const r of rows) {
-    if (r.day < since || r.amount >= 0 || !r.counted || r.isInstallment || isFixed(r)) continue;
+    if (r.day < since || r.amount >= 0 || !r.counted || r.oneTime || r.isInstallment || isFixed(r)) continue;
     const amounts = byCategory.get(r.categoryId) ?? [];
     const threshold = Math.max(500, quantile(amounts, 0.95), 3 * median(amounts));
     const firstTime = firstSeen.get(keys.get(r.description) ?? r.description) === r.day;

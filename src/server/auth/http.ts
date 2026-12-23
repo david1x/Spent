@@ -1,7 +1,16 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { accessFor, AuthError, SESSION_COOKIE, SESSION_DAYS, type Access, type ClientInfo } from "./index";
+import {
+  accessFor,
+  AuthError,
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  type Access,
+  type ClientInfo,
+  type KeyAnswer,
+  type Proof,
+} from "./index";
 
 /**
  * The visitor's address, for attempt limits and the sessions list. Behind a
@@ -67,6 +76,40 @@ export async function readJson(request: NextRequest): Promise<Record<string, unk
 
 export const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
+/**
+ * The address in the visitor's address bar, which security keys are tied to.
+ * The proxy has already checked that it's this app's own.
+ */
+export function pageOrigin(request: NextRequest): string | null {
+  const origin = request.headers.get("origin");
+  if (origin) return origin;
+  // A GET carries no Origin; the page that asked is in the Referer.
+  try {
+    return new URL(request.headers.get("referer") ?? "").origin;
+  } catch {
+    return null;
+  }
+}
+
+export function keyAnswer(value: unknown): KeyAnswer {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    id: str(v.id),
+    clientDataJSON: str(v.clientDataJSON),
+    authenticatorData: str(v.authenticatorData),
+    signature: str(v.signature),
+  };
+}
+
+/** The second step sent along with a change: `code`, or `key: { ticket, answer }`. */
+export function readProof(body: Record<string, unknown>): Proof {
+  const key = body.key && typeof body.key === "object" ? (body.key as Record<string, unknown>) : null;
+  return {
+    code: str(body.code),
+    key: key ? { ticket: str(key.ticket), answer: keyAnswer(key.answer) } : null,
+  };
+}
+
 export function authErrorResponse(err: unknown, context: string): NextResponse {
   if (err instanceof AuthError) {
     const headers: Record<string, string> = {};
@@ -79,3 +122,6 @@ export function authErrorResponse(err: unknown, context: string): NextResponse {
 
 /** Login and status replies must never be cached by a proxy in front of Spent. */
 export const NO_STORE = { "Cache-Control": "no-store" };
+
+export const signedOut = () =>
+  NextResponse.json({ code: "signed_out", message: "Sign in to continue." }, { status: 401, headers: NO_STORE });

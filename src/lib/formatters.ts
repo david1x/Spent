@@ -35,6 +35,16 @@ export function formatCurrency(
   }
 }
 
+/** "₪", "$", or the code itself when there's no symbol for it. */
+export function currencySymbol(currency: string): string {
+  try {
+    const parts = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(0);
+    return parts.find((p) => p.type === "currency")?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
 export function formatDate(isoDate: string): string {
   const d = new Date(isoDate);
   const day = String(d.getDate()).padStart(2, "0");

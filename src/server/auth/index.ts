@@ -4,14 +4,27 @@ import crypto from "crypto";
 import { getDb } from "../db/index";
 import { deleteGlobalSetting, getGlobalSetting, setGlobalSetting } from "../db/queries/settings";
 import { decrypt, encrypt } from "../lib/encryption";
+import {
+  countKeys,
+  credentialExists,
+  deleteAllKeys,
+  deleteKey,
+  insertKey,
+  listKeys,
+  markKeyUsed,
+  renameKey,
+  type StoredKey,
+} from "./security-keys";
 import { generateTotpSecret, matchTotp, otpauthUri } from "./totp";
+import { ALGORITHMS, rpIdFor, verifyKeyUse, verifyNewKey, WebAuthnError, type Expected } from "./webauthn";
 
 /**
  * Optional sign-in for Spent, for when it's reachable from outside this
  * computer (a domain, a reverse proxy). Off by default: a local install has
  * nothing to sign in to. The owner's account: a name and a password, and if
- * they choose, an authenticator app (6-digit codes) with single-use recovery
- * codes. Each account decides that for itself. The owner
+ * they choose, a second step: an authenticator app (6-digit codes), security
+ * keys (FIDO2, such as a YubiKey) or both, with single-use recovery codes.
+ * Each account decides that for itself. The owner
  * can invite viewers (see ./sharing.ts), who sign in the same way, see only
  * the workspaces shared with them and can't change anything.
  *
@@ -26,6 +39,8 @@ export const MIN_PASSWORD_LENGTH = 10;
 const RECOVERY_CODE_COUNT = 10;
 const PENDING_MINUTES = 10;
 const MAX_CODE_TRIES = 5;
+const MAX_KEYS = 10;
+const MAX_KEY_NAME = 40;
 const LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const LIMIT_PER_IP = 8;
 const LIMIT_GLOBAL = 40;
@@ -53,6 +68,10 @@ export type AuthErrorCode =
   | "invite_invalid"
   | "no_two_factor"
   | "two_factor_on"
+  | "invalid_key"
+  | "key_needs_https"
+  | "key_exists"
+  | "too_many_keys"
   | "invalid_request";
 
 export class AuthError extends Error {
@@ -74,6 +93,8 @@ interface PendingLogin {
   expires: number;
   tries: number;
   account: Account;
+  /** What a security key has to sign, when one can be used here. */
+  key: Expected | null;
 }
 interface PendingEnrollment {
   expires: number;
@@ -91,6 +112,18 @@ interface PendingSetup {
   account: Account;
   secret: string;
 }
+/** A signed-in account adding a security key. */
+interface PendingKey {
+  expires: number;
+  account: Account;
+  expected: Expected;
+}
+/** A signed-in account about to confirm a change with a security key. */
+interface PendingProof {
+  expires: number;
+  account: Account;
+  expected: Expected;
+}
 interface Counter {
   count: number;
   resetAt: number;
@@ -99,6 +132,8 @@ interface AuthMemory {
   logins: Map<string, PendingLogin>;
   enrollments: Map<string, PendingEnrollment>;
   setups: Map<string, PendingSetup>;
+  keys: Map<string, PendingKey>;
+  proofs: Map<string, PendingProof>;
   failures: Map<string, Counter>;
 }
 
@@ -107,9 +142,18 @@ declare global {
 }
 
 function memory(): AuthMemory {
-  globalThis._spentAuth ??= { logins: new Map(), enrollments: new Map(), setups: new Map(), failures: new Map() };
-  // A dev reload can keep memory from before `setups` existed.
+  globalThis._spentAuth ??= {
+    logins: new Map(),
+    enrollments: new Map(),
+    setups: new Map(),
+    keys: new Map(),
+    proofs: new Map(),
+    failures: new Map(),
+  };
+  // A dev reload can keep memory from before these existed.
   globalThis._spentAuth.setups ??= new Map();
+  globalThis._spentAuth.keys ??= new Map();
+  globalThis._spentAuth.proofs ??= new Map();
   return globalThis._spentAuth;
 }
 
@@ -232,12 +276,11 @@ const OWNER: Account = { kind: "owner" };
 
 /**
  * Where an account's authenticator secret and recovery codes live. No secret
- * means the account signs in with its password alone (a viewer's row stores
- * an empty string, since the column can't be NULL).
+ * means no authenticator app (a viewer's row stores an empty string, since the
+ * column can't be NULL).
  */
 interface Factors {
   secret(): string | null;
-  /** Sets or (null) removes the authenticator; removing also drops the recovery codes. */
   setSecret(secret: string | null, step: number): void;
   lastStep(): number;
   setLastStep(step: number): void;
@@ -256,7 +299,6 @@ function factorsFor(account: Account): Factors {
         } else {
           deleteGlobalSetting(KEYS.totpSecret);
           deleteGlobalSetting(KEYS.totpLastStep);
-          deleteGlobalSetting(KEYS.recoveryCodes);
         }
       },
       lastStep: () => Number(getGlobalSetting(KEYS.totpLastStep) ?? -1),
@@ -273,9 +315,11 @@ function factorsFor(account: Account): Factors {
   return {
     secret: () => openSecret(row()?.totp_secret),
     setSecret: (secret, step) => {
-      db.prepare(
-        "UPDATE viewers SET totp_secret = ?, totp_last_step = ?, recovery_codes = CASE WHEN ? THEN recovery_codes ELSE '[]' END WHERE id = ?"
-      ).run(secret ? sealSecret(secret) : "", step, secret ? 1 : 0, account.id);
+      db.prepare("UPDATE viewers SET totp_secret = ?, totp_last_step = ? WHERE id = ?").run(
+        secret ? sealSecret(secret) : "",
+        step,
+        account.id
+      );
     },
     lastStep: () => row()?.totp_last_step ?? -1,
     setLastStep: (step) => {
@@ -290,6 +334,16 @@ function factorsFor(account: Account): Factors {
 
 function hasTwoFactor(account: Account): boolean {
   return factorsFor(account).secret() != null;
+}
+
+/** Whether signing in takes more than the password: an authenticator app, a security key or both. */
+function hasSecondStep(account: Account): boolean {
+  return hasTwoFactor(account) || countKeys(viewerIdOf(account)) > 0;
+}
+
+/** Recovery codes stand in for the second step, so they go when the last of it does. */
+function dropUnusedRecovery(account: Account): void {
+  if (!hasSecondStep(account)) factorsFor(account).setRecovery([]);
 }
 
 function storedPasswordHash(account: Account): string | null {
@@ -352,15 +406,17 @@ export interface AuthStatus {
   /** The owner's name, for a viewer ("shared by ..."). */
   ownerName: string | null;
   enabledAt: string | null;
-  /** This account also asks for an authenticator code. */
+  /** This account has an authenticator app. */
   twoFactor: boolean;
+  /** How many security keys it can sign in with. */
+  securityKeys: number;
   recoveryCodesLeft: number;
 }
 
 /** What the signed-in account (or, with sign-in off, the owner) may know about itself. */
 export function getAuthStatus(access: Access): AuthStatus {
   const enabled = isAuthEnabled();
-  const twoFactor = enabled && hasTwoFactor(accountOf(access));
+  const account = accountOf(access);
   return {
     enabled,
     requiredByServer: isAuthRequiredByEnv(),
@@ -368,8 +424,9 @@ export function getAuthStatus(access: Access): AuthStatus {
     username: access.role === "viewer" ? access.username : ownerName(),
     ownerName: ownerName(),
     enabledAt: enabled ? getGlobalSetting(KEYS.enabledAt) : null,
-    twoFactor,
-    recoveryCodesLeft: twoFactor ? factorsFor(accountOf(access)).recovery().length : 0,
+    twoFactor: enabled && hasTwoFactor(account),
+    securityKeys: enabled ? countKeys(viewerIdOf(account)) : 0,
+    recoveryCodesLeft: enabled && hasSecondStep(account) ? factorsFor(account).recovery().length : 0,
   };
 }
 
@@ -510,14 +567,72 @@ export function endOtherSessions(currentToken: string | undefined | null): numbe
 }
 
 // ---------------------------------------------------------------------------
-// Signing in: password first, then (with an authenticator) a code, against a
-// short-lived ticket. Without one, the password alone signs in.
+// Signing in: password first, then (with a second step) a code or a security
+// key, against a short-lived ticket. Without one, the password alone signs in.
+
+/** What the browser needs for `navigator.credentials.get()`. */
+export interface KeyRequest {
+  challenge: string;
+  rpId: string;
+  credentials: { id: string; transports: string[] }[];
+}
+
+/** What it answers with, everything base64url. */
+export interface KeyAnswer {
+  id: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+}
+
+/** The second step's choices on the page that's asking. */
+export interface SecondStep {
+  app: boolean;
+  key: KeyRequest | null;
+  /** The account has keys, but none for this address. */
+  keysElsewhere: boolean;
+}
+
+function secondStepFor(account: Account, origin: string | null): { step: SecondStep; expected: Expected | null } {
+  const keys = listKeys(viewerIdOf(account));
+  const rpId = rpIdFor(origin);
+  const usable = rpId ? keys.filter((k) => k.rpId === rpId) : [];
+  const app = hasTwoFactor(account);
+  if (!origin || !rpId || usable.length === 0) {
+    return { step: { app, key: null, keysElsewhere: keys.length > 0 }, expected: null };
+  }
+  const challenge = crypto.randomBytes(32).toString("base64url");
+  return {
+    step: {
+      app,
+      key: { challenge, rpId, credentials: usable.map((k) => ({ id: k.credentialId, transports: k.transports })) },
+      keysElsewhere: false,
+    },
+    expected: { challenge, origin, rpId },
+  };
+}
+
+/** Checks a key's answer for this account, and moves its counter on. */
+function checkKey(account: Account, answer: KeyAnswer, expected: Expected): boolean {
+  const key = listKeys(viewerIdOf(account)).find((k) => k.credentialId === answer.id && k.rpId === expected.rpId);
+  if (!key) return false;
+  try {
+    markKeyUsed(key.id, verifyKeyUse(answer, key, expected));
+    return true;
+  } catch (err) {
+    if (err instanceof WebAuthnError) return false;
+    throw err;
+  }
+}
+
+const KEY_REFUSED = () => new AuthError("invalid_key", "That security key didn't work.", 401);
 
 export function beginLogin(
   username: string,
   password: string,
-  client: ClientInfo
-): { ticket: string } | { token: string } {
+  client: ClientInfo,
+  origin: string | null
+): { ticket: string; step: SecondStep } | { token: string } {
   sweep(memory().logins);
   assertNotLimited(client.ip);
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in isn't set up yet.");
@@ -535,13 +650,35 @@ export function beginLogin(
     throw new AuthError("invalid_credentials", "That name and password don't match.", 401);
   }
   const account: Account = viewer ? { kind: "viewer", id: viewer.id } : OWNER;
-  if (!hasTwoFactor(account)) {
+  if (!hasSecondStep(account)) {
     clearFailures(client.ip);
     return { token: createSession(client, account) };
   }
   const ticket = crypto.randomBytes(24).toString("base64url");
-  memory().logins.set(ticket, { expires: Date.now() + PENDING_MINUTES * 60_000, tries: 0, account });
-  return { ticket };
+  const { step, expected } = secondStepFor(account, origin);
+  memory().logins.set(ticket, {
+    expires: Date.now() + PENDING_MINUTES * 60_000,
+    tries: 0,
+    account,
+    key: expected,
+  });
+  return { ticket, step };
+}
+
+/** Step two with a security key instead of a code. */
+export function finishLoginWithKey(ticket: string, answer: KeyAnswer, client: ClientInfo): { token: string } {
+  sweep(memory().logins);
+  assertNotLimited(client.ip);
+  const pending = memory().logins.get(ticket);
+  if (!pending) throw new AuthError("expired", "That took too long. Sign in again.", 401);
+  if (!pending.key || !checkKey(pending.account, answer, pending.key)) {
+    recordFailure(client.ip);
+    if (++pending.tries >= MAX_CODE_TRIES) memory().logins.delete(ticket);
+    throw KEY_REFUSED();
+  }
+  memory().logins.delete(ticket);
+  clearFailures(client.ip);
+  return { token: createSession(client, pending.account) };
 }
 
 export function finishLogin(
@@ -676,7 +813,8 @@ function saveOwner(
     setGlobalSetting(KEYS.passwordHash, passwordHash);
     const factors = factorsFor(OWNER);
     factors.setSecret(factor?.secret ?? null, factor?.step ?? -1);
-    if (factor) factors.setRecovery(hashRecoveryCodes(factor.recoveryCodes));
+    factors.setRecovery(factor ? hashRecoveryCodes(factor.recoveryCodes) : []);
+    deleteAllKeys(null);
     setGlobalSetting(KEYS.enabledAt, new Date().toISOString());
     db.prepare("DELETE FROM auth_sessions").run();
     setGlobalSetting(KEYS.enabled, "1");
@@ -841,9 +979,41 @@ export function parseIds(raw: string): number[] {
 // ---------------------------------------------------------------------------
 // Managing it, from a signed-in session.
 
-function confirmWithCode(account: Account, code: string, client: ClientInfo): void {
+/** How a signed-in account proves its second step again: a code, or a key's answer to beginProof(). */
+export interface Proof {
+  code: string;
+  key: { ticket: string; answer: KeyAnswer } | null;
+}
+
+/** The question for a security key that confirms a change. Null when no key works on this address. */
+export function beginProof(access: Access, origin: string | null): { ticket: string; key: KeyRequest } | null {
+  if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
+  sweep(memory().proofs);
+  const account = accountOf(access);
+  const { step, expected } = secondStepFor(account, origin);
+  if (!step.key || !expected) return null;
+  const ticket = crypto.randomBytes(24).toString("base64url");
+  memory().proofs.set(ticket, { expires: Date.now() + PENDING_MINUTES * 60_000, account, expected });
+  return { ticket, key: step.key };
+}
+
+function confirmSecondStep(account: Account, proof: Proof, client: ClientInfo): void {
   assertNotLimited(client.ip);
-  if (!checkSecondFactor(account, code)) {
+  if (proof.key) {
+    sweep(memory().proofs);
+    const pending = memory().proofs.get(proof.key.ticket);
+    // One question, one answer.
+    memory().proofs.delete(proof.key.ticket);
+    if (!pending || !sameAccount(pending.account, account)) {
+      throw new AuthError("expired", "That took too long. Start again.", 400);
+    }
+    if (!checkKey(account, proof.key.answer, pending.expected)) {
+      recordFailure(client.ip);
+      throw KEY_REFUSED();
+    }
+    return;
+  }
+  if (!checkSecondFactor(account, proof.code)) {
     recordFailure(client.ip);
     throw new AuthError("invalid_code", "That code didn't work.", 401);
   }
@@ -909,35 +1079,179 @@ export function finishTwoFactorSetup(access: Access, setupId: string, code: stri
   return codes;
 }
 
-/** Back to the password alone, confirmed with the password and a current code. */
-export function removeTwoFactor(access: Access, password: string, code: string, client: ClientInfo): void {
+/** Without the authenticator app, confirmed with the password and the second step. */
+export function removeTwoFactor(access: Access, password: string, proof: Proof, client: ClientInfo): void {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   const account = accountOf(access);
   if (!hasTwoFactor(account)) throw NO_TWO_FACTOR();
   confirmPassword(account, password, client);
-  confirmWithCode(account, code, client);
+  confirmSecondStep(account, proof, client);
   factorsFor(account).setSecret(null, -1);
+  dropUnusedRecovery(account);
 }
 
-export function regenerateRecoveryCodes(access: Access, code: string, client: ClientInfo): string[] {
+export function regenerateRecoveryCodes(access: Access, proof: Proof, client: ClientInfo): string[] {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   const account = accountOf(access);
-  if (!hasTwoFactor(account)) throw NO_TWO_FACTOR();
-  confirmWithCode(account, code, client);
+  if (!hasSecondStep(account)) throw NO_TWO_FACTOR();
+  confirmSecondStep(account, proof, client);
   const codes = newRecoveryCodes();
   factorsFor(account).setRecovery(hashRecoveryCodes(codes));
   return codes;
 }
 
-export function disableAuth(password: string, code: string, client: ClientInfo): void {
+// ---------------------------------------------------------------------------
+// Security keys on a signed-in account.
+
+export interface KeyInfo {
+  id: number;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** The host it was added on, the only one it works on. */
+  host: string;
+  worksHere: boolean;
+}
+
+export function listSecurityKeys(access: Access, origin: string | null): KeyInfo[] {
+  if (!isAuthEnabled()) return [];
+  const rpId = rpIdFor(origin);
+  return listKeys(viewerIdOf(accountOf(access))).map((k: StoredKey) => ({
+    id: k.id,
+    name: k.name,
+    createdAt: k.createdAt,
+    lastUsedAt: k.lastUsedAt,
+    host: k.rpId,
+    worksHere: k.rpId === rpId,
+  }));
+}
+
+const cleanKeyName = (name: string) =>
+  name.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, MAX_KEY_NAME) || "Security key";
+
+/** What the browser needs for `navigator.credentials.create()`. */
+export interface NewKeyRequest {
+  challenge: string;
+  rpId: string;
+  userId: string;
+  userName: string;
+  algorithms: number[];
+  /** Keys already on the account, so the same one isn't added twice. */
+  exclude: { id: string; transports: string[] }[];
+}
+
+/** Adding a key, step one: the password. Nothing changes until the key answers. */
+export function beginKeySetup(
+  access: Access,
+  password: string,
+  origin: string | null,
+  client: ClientInfo
+): { setupId: string; key: NewKeyRequest } {
+  if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
+  const account = accountOf(access);
+  const rpId = rpIdFor(origin);
+  if (!rpId || !origin) {
+    throw new AuthError("key_needs_https", "Security keys need HTTPS and a domain name (or localhost).");
+  }
+  const existing = listKeys(viewerIdOf(account));
+  if (existing.length >= MAX_KEYS) throw new AuthError("too_many_keys", `Up to ${MAX_KEYS} security keys.`);
+  confirmPassword(account, password, client);
+  sweep(memory().keys);
+  const challenge = crypto.randomBytes(32).toString("base64url");
+  const setupId = crypto.randomBytes(24).toString("base64url");
+  memory().keys.set(setupId, {
+    expires: Date.now() + PENDING_MINUTES * 60_000,
+    account,
+    expected: { challenge, origin, rpId },
+  });
+  return {
+    setupId,
+    key: {
+      challenge,
+      rpId,
+      // Stable per account and says nothing about it: the key keeps this one.
+      userId: crypto
+        .createHash("sha256")
+        .update(`spent-user:${account.kind === "owner" ? "owner" : account.id}`)
+        .digest()
+        .subarray(0, 16)
+        .toString("base64url"),
+      userName: (access.role === "viewer" ? access.username : ownerName()) ?? "Spent",
+      algorithms: [...ALGORITHMS],
+      exclude: existing.filter((k) => k.rpId === rpId).map((k) => ({ id: k.credentialId, transports: k.transports })),
+    },
+  };
+}
+
+/** Step two: the new key's answer. Returns recovery codes when the account had none. */
+export function finishKeySetup(
+  access: Access,
+  setupId: string,
+  answer: { clientDataJSON: string; attestationObject: string; transports: string[] },
+  name: string,
+  client: ClientInfo
+): string[] | null {
+  sweep(memory().keys);
+  assertNotLimited(client.ip);
+  const account = accountOf(access);
+  const pending = memory().keys.get(setupId);
+  memory().keys.delete(setupId);
+  if (!pending || !sameAccount(pending.account, account)) {
+    throw new AuthError("expired", "That took too long. Start again.", 400);
+  }
+  let key;
+  try {
+    key = verifyNewKey(answer, pending.expected);
+  } catch (err) {
+    if (err instanceof WebAuthnError) throw new AuthError("invalid_key", "That security key didn't work.");
+    throw err;
+  }
+  if (credentialExists(key.credentialId)) throw new AuthError("key_exists", "That key is already added.", 409);
+  const factors = factorsFor(account);
+  const codes = factors.recovery().length === 0 ? newRecoveryCodes() : null;
+  getDb().transaction(() => {
+    insertKey(viewerIdOf(account), {
+      ...key,
+      name: cleanKeyName(name),
+      rpId: pending.expected.rpId,
+      transports: answer.transports.filter((t) => /^[a-z-]{1,20}$/.test(t)).slice(0, 8),
+    });
+    if (codes) factors.setRecovery(hashRecoveryCodes(codes));
+  })();
+  return codes;
+}
+
+export function renameSecurityKey(access: Access, id: number, name: string): boolean {
+  return renameKey(viewerIdOf(accountOf(access)), id, cleanKeyName(name));
+}
+
+/** Confirmed with the password and the second step; for a lost key that's a recovery code. */
+export function removeSecurityKey(
+  access: Access,
+  id: number,
+  password: string,
+  proof: Proof,
+  client: ClientInfo
+): boolean {
+  if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
+  const account = accountOf(access);
+  confirmPassword(account, password, client);
+  confirmSecondStep(account, proof, client);
+  const removed = deleteKey(viewerIdOf(account), id);
+  dropUnusedRecovery(account);
+  return removed;
+}
+
+export function disableAuth(password: string, proof: Proof, client: ClientInfo): void {
   if (!isAuthEnabled()) throw new AuthError("not_enabled", "Sign-in is off.");
   confirmPassword(OWNER, password, client);
-  if (hasTwoFactor(OWNER)) confirmWithCode(OWNER, code, client);
+  if (hasSecondStep(OWNER)) confirmSecondStep(OWNER, proof, client);
   const db = getDb();
   // With sign-in off nobody can be told apart, so sharing ends too.
   db.transaction(() => {
     for (const key of Object.values(KEYS)) deleteGlobalSetting(key);
     db.prepare("DELETE FROM auth_sessions").run();
+    db.prepare("DELETE FROM security_keys").run();
     db.prepare("DELETE FROM share_invites").run();
     db.prepare("DELETE FROM viewers").run();
   })();

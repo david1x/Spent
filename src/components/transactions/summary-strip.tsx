@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { Check, HelpCircle, Loader2, Sparkles } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { approveTransactionCategory, getTransactions, previewCategorize } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import type { CategorizePreview } from "@/lib/api";

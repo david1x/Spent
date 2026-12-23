@@ -24,6 +24,7 @@ import {
 import { BANK_PROVIDERS } from "@/lib/types";
 import { ProviderBadge } from "@/components/setup/provider-badge";
 import { SyncPreviewView } from "@/components/sync/sync-preview";
+import { ClosingCountdown } from "@/components/sync/closing-countdown";
 import { translateProviderName } from "@/lib/i18n-data";
 import { cn } from "@/lib/utils";
 
@@ -178,6 +179,11 @@ export function SyncProgressDialog({
             />
           </div>
         )}
+
+        {/* A bank that failed has a reason to read, so that window waits. */}
+        {done && rows.length > 0 && failedCount === 0 ? (
+          <ClosingCountdown onDone={onClose} className="mx-6 mb-6" />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

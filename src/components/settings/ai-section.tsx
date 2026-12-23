@@ -18,7 +18,7 @@ import { getSettings, saveAIConfig } from "@/lib/api";
 import { OllamaModelStatus } from "./ollama-model-status";
 import { SectionShell, SettingCard } from "./section-shell";
 import { CLAUDE_KEY_QUERY, ClaudeKeyStatus } from "./claude-key-status";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 function ollamaModelKey(name: string): string {
   return name.replace(/[^a-zA-Z0-9]/g, "_");

@@ -7,7 +7,7 @@ import { Loader2, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { previewCategorize } from "@/lib/api";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CategorizeReviewDialog } from "./categorize-review-dialog";
 import type { CategorizePreview } from "@/lib/api";
 
@@ -39,10 +39,7 @@ export function CategorizeButton({
       setPreview(data);
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t("categorizationFailed"), {
-        duration: Infinity,
-        closeButton: true,
-      });
+      toast.error(err instanceof Error ? err.message : t("categorizationFailed"));
     },
   });
 

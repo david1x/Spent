@@ -72,6 +72,8 @@ export interface TransactionWithCategory extends Transaction {
    * many months, from the month it was paid. Absent: counted in full.
    */
   spreadMonths?: number;
+  /** The user marked it as a one-time expense: in the totals, out of what's "usual". */
+  isOneTime?: boolean;
   /** The user's own name for the row, shown instead of the bank's description. */
   displayName?: string | null;
   /** The user's note on the row. */
@@ -252,6 +254,8 @@ export interface Category {
   description: string | null;
   /** False for categories that only move money around (Transfers by default). */
   countsInSpending: boolean;
+  /** What it's called on screen, by language, where the user or the AI set that. */
+  labels: Partial<Record<"en" | "he", string>>;
 }
 
 export type CategoryViewMode = "collapsed" | "expanded";
@@ -351,6 +355,9 @@ export interface CategoryChanges {
 }
 
 /** One budget period (a month, or payday to payday) in the multi-month view. */
+/** What one bar of the spending views covers. */
+export type TrendUnit = "day" | "week" | "month";
+
 export interface TrendPeriod {
   from: string;
   to: string;
@@ -363,6 +370,10 @@ export interface TrendPeriod {
   byCategory: Record<string, number>;
   /** Spending with no category yet. */
   uncategorized: number;
+  /** The part of `spent` marked one-time, which averages leave out. */
+  oneTime: number;
+  /** The same per top-level category. */
+  oneTimeByCategory: Record<string, number>;
 }
 
 export interface TrendCategory {
@@ -473,6 +484,8 @@ export interface HomeHistoricalTrendPoint {
   month: string;
   label: string;
   total: number;
+  /** The part marked one-time, which the average leaves out. */
+  oneTime: number;
   isCurrent: boolean;
   /** The period's first and last day (YYYY-MM-DD), for links to its transactions. */
   from: string;

@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { useLocale, useTranslations } from "next-intl";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import {
   Sheet,
@@ -34,6 +34,7 @@ import {
 import {
   deleteCategory,
   getCategories,
+  setCategoryLabel,
   setCategoryParent,
   updateBudget,
   updateCategoryBudgetMode,
@@ -41,10 +42,18 @@ import {
   updateCategoryDescription,
 } from "@/lib/api";
 import type { Category, CategoryWithData } from "@/lib/types";
-import { formatNumberWhole } from "@/components/home/home-format";
+import { formatWhole } from "@/components/home/home-format";
+import { translateCategoryName } from "@/lib/i18n-data";
+import type { Locale } from "@/i18n/routing";
 
 const NONE_VALUE = "__none__";
 const DESCRIPTION_MAX = 500;
+const LABEL_MAX = 60;
+
+function useCategoryName(): (name: string) => string {
+  const tCat = useTranslations("categoriesSeeded");
+  return (name) => translateCategoryName(name, tCat);
+}
 
 export interface CategoryDetailSheetProps {
   categoryId: number | null;
@@ -103,12 +112,14 @@ function Body({
   allCategories: Category[];
   onClose: () => void;
 }) {
+  const t = useTranslations("settings.categories");
+  const nameOf = useCategoryName();
   const sameKind = allCategories.filter(
     (c) => c.kind === category.kind && c.id !== category.id
   );
   const eligibleParents = sameKind
     .filter((c) => c.parentId == null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => nameOf(a.name).localeCompare(nameOf(b.name)));
   const childCategories = useMemo(
     () =>
       allCategories
@@ -136,21 +147,19 @@ function Body({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <SheetTitle>{category.name}</SheetTitle>
+            <SheetTitle>{nameOf(category.name)}</SheetTitle>
             <SheetDescription className="mt-0.5">
-              {category.kind === "expense" ? "Expense" : "Income"} category
-              {data?.parentName ? ` · in ${data.parentName}` : ""}
+              {category.kind === "expense" ? t("kindExpense") : t("kindIncome")}
+              {data?.parentName ? ` · ${t("inGroup", { group: nameOf(data.parentName) })}` : ""}
             </SheetDescription>
           </div>
         </div>
       </SheetHeader>
 
       <div className="flex-1 space-y-6 p-6">
-        {!category.parentId && data?.isParent !== true ? (
-          <BudgetSection category={category} data={data} />
-        ) : (
-          <BudgetSection category={category} data={data} />
-        )}
+        <NameSection key={category.id} category={category} />
+
+        <BudgetSection category={category} data={data} />
 
         {category.kind === "expense" && !isParentGroup ? (
           <CountingSection category={category} />
@@ -205,6 +214,7 @@ function DeleteCategorySection({
 }) {
   const t = useTranslations("settings.categories");
   const tCommon = useTranslations("common");
+  const nameOf = useCategoryName();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
 
@@ -227,7 +237,7 @@ function DeleteCategorySection({
           ? childCategories.map((c) => c.name)
           : null);
       if (names && names.length > 0) {
-        toast.error(t("deleteHasChildrenNamed", { names: names.join(", ") }));
+        toast.error(t("deleteHasChildrenNamed", { names: names.map(nameOf).join(", ") }));
       } else if (
         err.message.includes("has-children") ||
         err.message.includes("409")
@@ -252,7 +262,7 @@ function DeleteCategorySection({
             {isParentGroup && childCategories.length > 0 ? (
               <ul className="mt-2 list-disc space-y-0.5 ps-4 text-xs text-foreground/80">
                 {childCategories.map((child) => (
-                  <li key={child.id}>{child.name}</li>
+                  <li key={child.id}>{nameOf(child.name)}</li>
                 ))}
               </ul>
             ) : null}
@@ -274,7 +284,7 @@ function DeleteCategorySection({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {t("confirmDeleteTitle", { name: category.name })}
+              {t("confirmDeleteTitle", { name: nameOf(category.name) })}
             </DialogTitle>
             <DialogDescription>
               {t("confirmDeleteDescription", { count: transactionCount })}
@@ -305,6 +315,8 @@ function BudgetSection({
   category: Category;
   data: CategoryWithData | null;
 }) {
+  const t = useTranslations("settings.categories");
+  const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const isBudgeted = category.budgetMode === "budgeted";
 
@@ -343,7 +355,7 @@ function BudgetSection({
   return (
     <section>
       <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        Budget
+        {t("budget")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-4">
@@ -352,12 +364,12 @@ function BudgetSection({
               htmlFor={`mode-${category.id}`}
               className="text-sm font-medium"
             >
-              {isBudgeted ? "Budgeted" : "Tracking only"}
+              {isBudgeted ? t("budgeted") : t("trackingOnly")}
             </Label>
             <p className="text-xs text-muted-foreground">
               {isBudgeted
-                ? "Show progress vs a monthly target."
-                : "Show spending without a target."}
+                ? t("budgetedHint")
+                : t("trackingHint")}
             </p>
           </div>
           <Switch
@@ -371,7 +383,7 @@ function BudgetSection({
 
         {isBudgeted ? (
           <div className="mt-4 space-y-1.5">
-            <Label htmlFor={`budget-${category.id}`}>Monthly budget</Label>
+            <Label htmlFor={`budget-${category.id}`}>{t("monthlyBudget")}</Label>
             <InputGroup prefix="₪">
               <Input
                 id={`budget-${category.id}`}
@@ -387,15 +399,10 @@ function BudgetSection({
             </InputGroup>
             {data ? (
               <p className="text-[11px] text-muted-foreground">
-                Spent ₪{formatNumberWhole(data.spent, "en")} this
-                month
-                {data.vsTypical && data.vsTypical.typical > 0 ? (
-                  <>
-                    {" "}
-                    · typical ≈ ₪
-                    {formatNumberWhole(data.vsTypical.typical, "en")}
-                  </>
-                ) : null}
+                {t("spentThisMonth", { amount: formatWhole(data.spent, locale) })}
+                {data.vsTypical && data.vsTypical.typical > 0
+                  ? ` · ${t("typical", { amount: formatWhole(data.vsTypical.typical, locale) })}`
+                  : null}
               </p>
             ) : null}
           </div>
@@ -405,7 +412,80 @@ function BudgetSection({
   );
 }
 
+/** What the category is called in the language on screen. */
+function NameSection({ category }: { category: Category }) {
+  const t = useTranslations("settings.categories");
+  const locale = useLocale() as Locale;
+  const nameOf = useCategoryName();
+  const queryClient = useQueryClient();
+  const shown = nameOf(category.name);
+  const [draft, setDraft] = useState<string | null>(null);
+  const own = category.labels[locale] != null;
+
+  const mutation = useMutation({
+    mutationFn: (text: string | null) => setCategoryLabel(category.id, locale, text),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["categories"] });
+      setDraft(null);
+      toast.success(t("nameSaved"));
+    },
+    onError: () => toast.error(t("nameFailed")),
+  });
+  const save = () => {
+    const next = draft?.trim();
+    if (!next || next === shown) return setDraft(null);
+    mutation.mutate(next);
+  };
+
+  return (
+    <section>
+      <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        {t("nameTitle")}
+      </div>
+      <div className="mt-3 space-y-2 rounded-xl border border-border bg-card p-4">
+        <Label htmlFor={`name-${category.id}`}>{t("nameLabel")}</Label>
+        <div className="flex gap-2">
+          <Input
+            id={`name-${category.id}`}
+            value={draft ?? shown}
+            maxLength={LABEL_MAX}
+            disabled={mutation.isPending}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+          />
+          <Button onClick={save} disabled={mutation.isPending || !draft?.trim() || draft.trim() === shown}>
+            {t("nameSave")}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span>
+            {t("nameHint")}
+            {shown !== category.name ? (
+              <>
+                {" "}
+                {t("nameOriginal")} <bdi>{category.name}</bdi>
+              </>
+            ) : null}
+          </span>
+          {own ? (
+            <button
+              type="button"
+              onClick={() => mutation.mutate(null)}
+              disabled={mutation.isPending}
+              className="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t("nameReset")}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function CountingSection({ category }: { category: Category }) {
+  const t = useTranslations("settings.categories");
+  const nameOf = useCategoryName();
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: (next: boolean) =>
@@ -415,17 +495,17 @@ function CountingSection({ category }: { category: Category }) {
       queryClient.invalidateQueries();
       toast.success(
         next
-          ? `${category.name} now counts as spending`
-          : `${category.name} is no longer counted as spending`
+          ? t("nowCounts", { name: nameOf(category.name) })
+          : t("notCounted", { name: nameOf(category.name) })
       );
     },
-    onError: () => toast.error("Couldn't update this category."),
+    onError: () => toast.error(t("updateFailed")),
   });
 
   return (
     <section>
       <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        Totals
+        {t("totals")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-4">
@@ -434,12 +514,12 @@ function CountingSection({ category }: { category: Category }) {
               htmlFor={`counts-${category.id}`}
               className="text-sm font-medium"
             >
-              Count in spending
+              {t("countLabel")}
             </Label>
             <p className="text-xs text-muted-foreground">
               {category.countsInSpending
-                ? "Included in your monthly spending and budgets."
-                : "Shown in your transactions, faded, but left out of spending and budgets. Use this for money you move between your own accounts."}
+                ? t("countOn")
+                : t("countOff")}
             </p>
           </div>
           <Switch
@@ -461,6 +541,8 @@ function GroupSection({
   category: Category;
   eligibleParents: Category[];
 }) {
+  const t = useTranslations("settings.categories");
+  const nameOf = useCategoryName();
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: (parentId: number | null) =>
@@ -468,20 +550,18 @@ function GroupSection({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["categories"] });
       queryClient.invalidateQueries({ queryKey: ["summary"] });
-      toast.success("Group updated");
+      toast.success(t("groupUpdated"));
     },
     onError: (err: Error) => {
       const reason = err.message;
       if (reason === "kind-mismatch") {
-        toast.error("Parent must be the same kind (expense or income).");
+        toast.error(t("groupKindMismatch"));
       } else if (reason === "not-leaf-target") {
-        toast.error("Parent must be a top-level category.");
+        toast.error(t("groupNotTop"));
       } else if (reason === "child-has-children") {
-        toast.error(
-          "Can't move a category that already has sub-categories under it."
-        );
+        toast.error(t("groupHasChildren"));
       } else {
-        toast.error("Couldn't update parent.");
+        toast.error(t("updateFailed"));
       }
     },
   });
@@ -491,10 +571,10 @@ function GroupSection({
   return (
     <section>
       <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        Group
+        {t("group")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4 space-y-2">
-        <Label>Parent group</Label>
+        <Label>{t("parentGroup")}</Label>
         <Select
           value={current}
           onValueChange={(v) => {
@@ -505,25 +585,23 @@ function GroupSection({
         >
           <SelectTrigger>
             <SelectValue>
-              {(value: string) =>
-                value === NONE_VALUE
-                  ? "(no parent)"
-                  : eligibleParents.find((p) => String(p.id) === value)?.name ??
-                    "(no parent)"
-              }
+              {(value: string) => {
+                const parent = eligibleParents.find((p) => String(p.id) === value);
+                return parent ? nameOf(parent.name) : t("noParent");
+              }}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NONE_VALUE}>(no parent)</SelectItem>
+            <SelectItem value={NONE_VALUE}>{t("noParent")}</SelectItem>
             {eligibleParents.map((p) => (
               <SelectItem key={p.id} value={String(p.id)}>
-                {p.name}
+                {nameOf(p.name)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p className="text-[11px] text-muted-foreground">
-          Use a parent group to roll spending up. Most users keep the defaults.
+          {t("groupHint")}
         </p>
       </div>
     </section>
@@ -531,6 +609,8 @@ function GroupSection({
 }
 
 function DescriptionSection({ category }: { category: Category }) {
+  const t = useTranslations("settings.categories");
+  const nameOf = useCategoryName();
   const queryClient = useQueryClient();
   const [value, setValue] = useState(category.description ?? "");
   useEffect(() => {
@@ -542,33 +622,25 @@ function DescriptionSection({ category }: { category: Category }) {
       updateCategoryDescription(category.id, next),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["categories"] });
-      toast.success("Description saved");
+      toast.success(t("descriptionSaved"));
     },
-    onError: (err: Error) => {
-      toast.error(err.message || "Couldn't save description");
-    },
+    onError: () => toast.error(t("updateFailed")),
   });
 
   const handleBlur = () => {
     const trimmed = value.trim();
     const current = (category.description ?? "").trim();
     if (trimmed === current) return;
-    if (trimmed.length > DESCRIPTION_MAX) {
-      toast.error(
-        `Description must be ${DESCRIPTION_MAX} characters or fewer.`
-      );
-      return;
-    }
     mutation.mutate(trimmed.length === 0 ? null : trimmed);
   };
 
   return (
     <section>
       <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        AI hint
+        {t("aiHint")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4 space-y-2">
-        <Label htmlFor={`desc-${category.id}`}>Description</Label>
+        <Label htmlFor={`desc-${category.id}`}>{t("descriptionLabel")}</Label>
         <textarea
           id={`desc-${category.id}`}
           value={value}
@@ -576,12 +648,12 @@ function DescriptionSection({ category }: { category: Category }) {
           onBlur={handleBlur}
           rows={4}
           maxLength={DESCRIPTION_MAX}
-          placeholder={`Describe what belongs in "${category.name}", and what does NOT.`}
+          placeholder={t("descriptionPlaceholder", { name: nameOf(category.name) })}
           className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
           disabled={mutation.isPending}
         />
         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>Sent to the AI on every categorize.</span>
+          <span>{t("descriptionNote")}</span>
           <span className="tabular-nums">
             {value.length} / {DESCRIPTION_MAX}
           </span>

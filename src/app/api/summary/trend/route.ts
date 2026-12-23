@@ -1,24 +1,42 @@
 import { NextResponse } from "next/server";
-import {
-  getCategorySpendInRange,
-  getIncomeTotal,
-  getPeriodTotal,
-} from "@/server/db/queries/transactions";
+import { getDailyTotals } from "@/server/db/queries/transactions";
 import { getAllCategories } from "@/server/db/queries/categories";
 import { getAllBudgets } from "@/server/db/queries/budgets";
 import { getPeriodStartDay, getWorkspaceSetting } from "@/server/db/queries/settings";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
 import { withRequestScope } from "@/server/lib/scope";
-import { parseISODay, periodContaining, periodRange, shiftPeriod } from "@/lib/period";
-import type { SpendingTrend, TrendCategory, TrendPeriod } from "@/lib/types";
+import { type Period, parseISODay, periodContaining, periodRange, shiftPeriod, toISODay } from "@/lib/period";
+import type { SpendingTrend, TrendCategory, TrendPeriod, TrendUnit } from "@/lib/types";
 
-/** Three years of months; longer spans stop being readable as bars. */
-const MAX_PERIODS = 36;
+/** Longer spans stop being readable as bars: three years of months, a year of weeks, two months of days. */
+const MAX_PERIODS: Record<TrendUnit, number> = { month: 36, week: 54, day: 62 };
+
+function parseUnit(raw: string | null): TrendUnit {
+  return raw === "week" || raw === "day" ? raw : "month";
+}
+
+/**
+ * Days or Sunday-to-Saturday weeks inside a span, up to today. The first and
+ * last week are cut at the span's edges, so they add up to exactly its total.
+ */
+function shortPeriods(from: Date, to: Date, today: Date, unit: "week" | "day"): Period[] {
+  const end = to < today ? to : new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const out: Period[] = [];
+  let start = from;
+  while (start <= end && out.length < MAX_PERIODS[unit]) {
+    const toSaturday = unit === "week" ? 6 - start.getDay() : 0;
+    const last = new Date(start.getFullYear(), start.getMonth(), start.getDate() + toSaturday);
+    out.push({ start, end: last < to ? last : to });
+    start = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+  }
+  return out;
+}
 
 /**
  * Spending per budget period across a span (the Budgets page's multi-month
  * view). `from` and `to` are any days inside the first and last period; each
  * period is a calendar month or payday to payday, like the month view.
+ * With `unit=week` or `unit=day` the same span is cut into weeks or days.
  */
 async function handleGET(request: Request) {
   const workspaceId = getWorkspaceIdFromRequest(request);
@@ -36,10 +54,21 @@ async function handleGET(request: Request) {
   let first = periodContaining(fromDay, startDay);
   if (first.start > last.start) first = last;
 
-  const periods: { from: string; to: string; inProgress: boolean }[] = [];
-  for (let p = first; p.start <= last.start && periods.length < MAX_PERIODS; p = shiftPeriod(p, 1, startDay)) {
-    periods.push({ ...periodRange(p), inProgress: p.start.getTime() === current.start.getTime() });
+  const unit = parseUnit(searchParams.get("unit"));
+  const spans: Period[] = [];
+  if (unit === "month") {
+    for (let p = first; p.start <= last.start && spans.length < MAX_PERIODS.month; p = shiftPeriod(p, 1, startDay)) {
+      spans.push(p);
+    }
+  } else {
+    // A span that hasn't started has no weeks yet.
+    spans.push(...shortPeriods(fromDay, toDay, today, unit));
   }
+  const now = toISODay(today);
+  const periods = spans.map((p) => {
+    const range = periodRange(p);
+    return { ...range, inProgress: range.from <= now && range.to >= now };
+  });
 
   const categories = getAllCategories(workspaceId, "expense");
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -51,25 +80,35 @@ async function handleGET(request: Request) {
   };
 
   const totals = new Map<number, number>();
-  const result: TrendPeriod[] = periods.map((p) => {
-    const byCategory: Record<string, number> = {};
-    let categorized = 0;
-    for (const row of getCategorySpendInRange(workspaceId, p.from, p.to)) {
-      const id = topLevelId(row.categoryId);
-      byCategory[id] = (byCategory[id] ?? 0) + row.amount;
-      totals.set(id, (totals.get(id) ?? 0) + row.amount);
-      categorized += row.amount;
+  const result: TrendPeriod[] = periods.map((p) => ({
+    ...p,
+    spent: 0,
+    income: 0,
+    byCategory: {},
+    uncategorized: 0,
+    oneTime: 0,
+    oneTimeByCategory: {},
+  }));
+  const days =
+    result.length > 0 ? getDailyTotals(workspaceId, result[0].from, result[result.length - 1].to) : [];
+  // Days come in order, and so do the periods.
+  let at = 0;
+  for (const d of days) {
+    while (at < result.length - 1 && d.day > result[at].to) at++;
+    const p = result[at];
+    p.spent += d.spent;
+    p.income += d.income;
+    p.oneTime += d.oneTime;
+    if (d.spent === 0) continue;
+    if (d.categoryId === null) {
+      p.uncategorized += d.spent;
+      continue;
     }
-    const spent = getPeriodTotal(workspaceId, p.from, p.to);
-    return {
-      ...p,
-      spent,
-      income: getIncomeTotal(workspaceId, p.from, p.to),
-      byCategory,
-      // Rounded, so floating-point leftovers don't read as uncategorized spending.
-      uncategorized: Math.max(0, Math.round((spent - categorized) * 100) / 100),
-    };
-  });
+    const id = topLevelId(d.categoryId);
+    p.byCategory[id] = (p.byCategory[id] ?? 0) + d.spent;
+    totals.set(id, (totals.get(id) ?? 0) + d.spent);
+    if (d.oneTime > 0) p.oneTimeByCategory[id] = (p.oneTimeByCategory[id] ?? 0) + d.oneTime;
+  }
 
   // Same budget rules as the month view: a parent uses its own budget when it
   // has one, else the sum of its budgeted children. Tracking-only is 0.

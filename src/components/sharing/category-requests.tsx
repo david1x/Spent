@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ArrowRight, Check, Clock, Loader2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryChip } from "@/components/transactions/category-chip";

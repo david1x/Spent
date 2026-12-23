@@ -7,17 +7,28 @@ interface PeriodSelectorProps {
   label: string;
   onPrev: () => void;
   onNext: () => void;
+  /** Nothing to show past the running one. */
+  nextDisabled?: boolean;
+  prevLabel?: string;
+  nextLabel?: string;
 }
 
-export function PeriodSelector({ label, onPrev, onNext }: PeriodSelectorProps) {
+export function PeriodSelector({
+  label,
+  onPrev,
+  onNext,
+  nextDisabled,
+  prevLabel,
+  nextLabel,
+}: PeriodSelectorProps) {
   const t = useTranslations("dashboard");
   return (
-    <div className="flex items-center gap-0.5 rounded-md border border-input bg-background px-1">
+    <div className="flex items-center gap-0.5 rounded-md border border-input bg-background px-1 max-sm:w-full max-sm:justify-between">
       <Button
         variant="ghost"
         size="icon-sm"
         onClick={onPrev}
-        aria-label={t("previousMonth")}
+        aria-label={prevLabel ?? t("previousMonth")}
       >
         <svg
           className="h-3.5 w-3.5 rtl:rotate-180"
@@ -40,7 +51,8 @@ export function PeriodSelector({ label, onPrev, onNext }: PeriodSelectorProps) {
         variant="ghost"
         size="icon-sm"
         onClick={onNext}
-        aria-label={t("nextMonth")}
+        disabled={nextDisabled}
+        aria-label={nextLabel ?? t("nextMonth")}
       >
         <svg
           className="h-3.5 w-3.5 rtl:rotate-180"

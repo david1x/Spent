@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Eye, KeyRound, Laptop, Loader2, LogOut, PencilLine, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { CodesStep, EnrollFlow, ErrorLine, ScanStep } from "@/components/auth/enroll-flow";
-import { CodeInput, RecoveryCodes, useAuthErrorMessage } from "@/components/auth/auth-fields";
+import { RecoveryCodes, useAuthErrorMessage } from "@/components/auth/auth-fields";
+import { ConfirmForm } from "@/components/auth/confirm-form";
+import { SecurityKeysCard } from "@/components/settings/security-keys-card";
 import {
   disableSignIn,
   endAuthSession,
@@ -78,8 +80,15 @@ export default function SecuritySettingsPage() {
         <>
           <ViewerAccountCard username={status.username ?? ""} ownerName={status.ownerName ?? null} />
           <RenameCard username={status.username ?? ""} />
-          <TwoFactorCard on={status.twoFactor ?? false} />
-          {status.twoFactor ? <RecoveryCard left={status.recoveryCodesLeft ?? 0} /> : null}
+          <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
+          <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
+          {status.twoFactor || status.securityKeys ? (
+            <RecoveryCard
+              left={status.recoveryCodesLeft ?? 0}
+              app={status.twoFactor ?? false}
+              keys={status.securityKeys ?? 0}
+            />
+          ) : null}
           <SessionsCard />
         </>
       ) : !status.enabled ? (
@@ -102,10 +111,17 @@ export default function SecuritySettingsPage() {
         <>
           <SignedInCard username={status.username ?? ""} enabledAt={status.enabledAt ?? null} />
           <RenameCard username={status.username ?? ""} />
-          <TwoFactorCard on={status.twoFactor ?? false} />
-          {status.twoFactor ? <RecoveryCard left={status.recoveryCodesLeft ?? 0} /> : null}
+          <TwoFactorCard on={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
+          <SecurityKeysCard app={status.twoFactor ?? false} count={status.securityKeys ?? 0} />
+          {status.twoFactor || status.securityKeys ? (
+            <RecoveryCard
+              left={status.recoveryCodesLeft ?? 0}
+              app={status.twoFactor ?? false}
+              keys={status.securityKeys ?? 0}
+            />
+          ) : null}
           <SessionsCard />
-          <TurnOffCard twoFactor={status.twoFactor ?? false} />
+          <TurnOffCard app={status.twoFactor ?? false} keys={status.securityKeys ?? 0} />
         </>
       )}
       {status?.role === "viewer" ? null : (
@@ -346,20 +362,18 @@ type TwoFactorStage =
   | { kind: "remove" };
 
 /** The authenticator app: optional, added or removed by the account itself. */
-function TwoFactorCard({ on }: { on: boolean }) {
+function TwoFactorCard({ on, keys }: { on: boolean; keys: number }) {
   const t = useTranslations("auth.settings");
   const tCommon = useTranslations("common");
   const errorMessage = useAuthErrorMessage();
   const queryClient = useQueryClient();
   const [stage, setStage] = useState<TwoFactorStage>({ kind: "closed" });
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["auth-status"] });
   const close = () => {
     setStage({ kind: "closed" });
     setPassword("");
-    setCode("");
     setError(null);
   };
   const begin = useMutation({
@@ -371,15 +385,6 @@ function TwoFactorCard({ on }: { on: boolean }) {
     },
     onError: (err) => setError(errorMessage(err)),
   });
-  const remove = useMutation({
-    mutationFn: () => removeTwoFactor(password, code),
-    onSuccess: () => {
-      toast.success(t("twoFactorRemoved"));
-      close();
-      void refresh();
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
   const open = stage.kind !== "closed";
   // Once the codes exist the app is on; closing the dialog any way just finishes.
   const finish = () => {
@@ -388,7 +393,7 @@ function TwoFactorCard({ on }: { on: boolean }) {
   };
 
   return (
-    <SettingCard title={t("twoFactorTitle")} description={on ? t("twoFactorOnHint") : t("twoFactorOffHint")}>
+    <SettingCard title={t("twoFactorTitle")} description={on ? t("twoFactorOnHint") : keys > 0 ? t("twoFactorOffHintKeys") : t("twoFactorOffHint")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm">
           <Smartphone className="h-4 w-4 text-muted-foreground" />
@@ -420,10 +425,14 @@ function TwoFactorCard({ on }: { on: boolean }) {
           </DialogTitle>
           <DialogDescription className="text-xs">
             {stage.kind === "remove"
-              ? t("twoFactorRemoveHint")
+              ? keys > 0
+                ? t("twoFactorRemoveHintKeys")
+                : t("twoFactorRemoveHint")
               : stage.kind === "codes"
                 ? t("recoveryShownOnce")
-                : t("twoFactorAddHint")}
+                : keys > 0
+                  ? t("twoFactorAddHintKeys")
+                  : t("twoFactorAddHint")}
           </DialogDescription>
           <div className="pt-2">
             {stage.kind === "password" ? (
@@ -480,49 +489,20 @@ function TwoFactorCard({ on }: { on: boolean }) {
                 }}
               />
             ) : stage.kind === "remove" ? (
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setError(null);
-                  if (password && code) remove.mutate();
+              <ConfirmForm
+                id="two-factor-remove"
+                app
+                keys={keys}
+                destructive
+                submitLabel={t("twoFactorRemove")}
+                onCancel={close}
+                onConfirm={async (value, proof) => {
+                  await removeTwoFactor(value, proof ?? { code: "" });
+                  toast.success(keys > 0 ? t("twoFactorRemovedKeys") : t("twoFactorRemoved"));
+                  close();
+                  void refresh();
                 }}
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="two-factor-remove-password" className="text-xs text-muted-foreground">
-                    {t("password")}
-                  </Label>
-                  <Input
-                    id="two-factor-remove-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    autoFocus
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="two-factor-remove-code" className="text-xs text-muted-foreground">
-                    {t("code")}
-                  </Label>
-                  <CodeInput id="two-factor-remove-code" value={code} onChange={setCode} />
-                </div>
-                <ErrorLine error={error} />
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={close}>
-                    {tCommon("cancel")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="destructive"
-                    className="gap-1.5"
-                    disabled={!password || code.length !== 6 || remove.isPending}
-                  >
-                    {remove.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                    {t("twoFactorRemove")}
-                  </Button>
-                </div>
-              </form>
+              />
             ) : null}
           </div>
         </DialogContent>
@@ -531,28 +511,14 @@ function TwoFactorCard({ on }: { on: boolean }) {
   );
 }
 
-function RecoveryCard({ left }: { left: number }) {
+function RecoveryCard({ left, app, keys }: { left: number; app: boolean; keys: number }) {
   const t = useTranslations("auth.settings");
-  const tCommon = useTranslations("common");
-  const errorMessage = useAuthErrorMessage();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () => newRecoveryCodes(code),
-    onSuccess: (res) => {
-      setCodes(res.recoveryCodes);
-      void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
   const close = () => {
     setOpen(false);
-    setCode("");
     setCodes(null);
-    setError(null);
   };
 
   return (
@@ -580,26 +546,21 @@ function RecoveryCard({ left }: { left: number }) {
               </Button>
             </div>
           ) : (
-            <form
-              className="space-y-3 pt-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setError(null);
-                if (code.length === 6) mutation.mutate();
-              }}
-            >
-              <CodeInput id="recovery-confirm-code" value={code} onChange={setCode} autoFocus />
-              <ErrorLine error={error} />
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" onClick={close}>
-                  {tCommon("cancel")}
-                </Button>
-                <Button type="submit" className="gap-1.5" disabled={code.length !== 6 || mutation.isPending}>
-                  {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {t("recoveryMake")}
-                </Button>
-              </div>
-            </form>
+            <div className="pt-2">
+              <ConfirmForm
+                id="recovery-confirm"
+                password={false}
+                app={app}
+                keys={keys}
+                submitLabel={t("recoveryMake")}
+                onCancel={close}
+                onConfirm={async (_password, proof) => {
+                  const res = await newRecoveryCodes(proof ?? { code: "" });
+                  setCodes(res.recoveryCodes);
+                  void queryClient.invalidateQueries({ queryKey: ["auth-status"] });
+                }}
+              />
+            </div>
           )}
         </DialogContent>
       </Dialog>
@@ -641,7 +602,12 @@ function SessionsCard() {
               </div>
               <div className="text-[11px] text-muted-foreground" dir="auto">
                 {t("lastActive", { when: format.relativeTime(sqliteDate(s.lastSeenAt), new Date()) })}
-                {s.ip && s.ip !== "local" ? <span dir="ltr"> · {s.ip}</span> : null}
+                {s.ip && s.ip !== "local" ? (
+                  <>
+                    {" · "}
+                    <bdi dir="ltr">{s.ip}</bdi>
+                  </>
+                ) : null}
               </div>
             </div>
             {!s.current ? (
@@ -674,28 +640,10 @@ function SessionsCard() {
   );
 }
 
-function TurnOffCard({ twoFactor }: { twoFactor: boolean }) {
+function TurnOffCard({ app, keys }: { app: boolean; keys: number }) {
   const t = useTranslations("auth.settings");
-  const tCommon = useTranslations("common");
-  const errorMessage = useAuthErrorMessage();
   const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: () => disableSignIn(password, code),
-    onSuccess: () => {
-      toast.success(t("turnedOff"));
-      window.setTimeout(() => window.location.assign("/settings/security"), 600);
-    },
-    onError: (err) => setError(errorMessage(err)),
-  });
-  const close = () => {
-    setOpen(false);
-    setPassword("");
-    setCode("");
-    setError(null);
-  };
+  const close = () => setOpen(false);
 
   return (
     <SettingCard title={t("offCardTitle")} description={`${t("offCardHint")} ${t("offCardSharing")}`}>
@@ -707,53 +655,23 @@ function TurnOffCard({ twoFactor }: { twoFactor: boolean }) {
         <DialogContent className="max-w-md">
           <DialogTitle className="font-serif text-xl font-normal">{t("turnOff")}</DialogTitle>
           <DialogDescription className="text-xs">
-            {twoFactor ? t("turnOffConfirmHint") : t("turnOffConfirmHintPassword")}
+            {app || keys > 0 ? t("turnOffConfirmHint") : t("turnOffConfirmHintPassword")}
           </DialogDescription>
-          <form
-            className="space-y-3 pt-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setError(null);
-              if (password && (!twoFactor || code.length === 6)) mutation.mutate();
-            }}
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="turnoff-password" className="text-xs text-muted-foreground">
-                {t("password")}
-              </Label>
-              <Input
-                id="turnoff-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                autoFocus
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            {twoFactor ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="turnoff-code" className="text-xs text-muted-foreground">
-                  {t("code")}
-                </Label>
-                <CodeInput id="turnoff-code" value={code} onChange={setCode} />
-              </div>
-            ) : null}
-            <ErrorLine error={error} />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={close}>
-                {tCommon("cancel")}
-              </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                className="gap-1.5"
-                disabled={!password || (twoFactor && code.length !== 6) || mutation.isPending}
-              >
-                {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {t("turnOff")}
-              </Button>
-            </div>
-          </form>
+          <div className="pt-2">
+            <ConfirmForm
+              id="turnoff"
+              app={app}
+              keys={keys}
+              destructive
+              submitLabel={t("turnOff")}
+              onCancel={close}
+              onConfirm={async (password, proof) => {
+                await disableSignIn(password, proof);
+                toast.success(t("turnedOff"));
+                window.setTimeout(() => window.location.assign("/settings/security"), 600);
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </SettingCard>

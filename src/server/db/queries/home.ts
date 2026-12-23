@@ -86,18 +86,20 @@ export function getHistoricalTrend(
   const stmt = db.prepare(
     // Money out only, like every other spending total: a refund (a positive
     // row) must not add to what was spent.
-    `SELECT COALESCE(SUM(CASE WHEN charged_amount < 0 THEN -charged_amount ELSE 0 END), 0) as total
+    `SELECT COALESCE(SUM(CASE WHEN charged_amount < 0 THEN -charged_amount ELSE 0 END), 0) as total,
+            COALESCE(SUM(CASE WHEN charged_amount < 0 AND one_time = 1 THEN -charged_amount ELSE 0 END), 0) as oneTime
      FROM spend_rows
      WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
        AND status = 'completed' AND kind = 'expense' AND ${countedSql()}`
   );
 
   return months.map((m) => {
-    const row = stmt.get(workspaceId, m.from, m.to) as { total: number };
+    const row = stmt.get(workspaceId, m.from, m.to) as { total: number; oneTime: number };
     return {
       month: m.key,
       label: m.label,
       total: row.total,
+      oneTime: row.oneTime,
       isCurrent: m.key === currentMonthKey,
       from: m.from,
       to: m.to,

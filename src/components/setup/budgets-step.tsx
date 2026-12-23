@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import {
   ShoppingBasket,
   UtensilsCrossed,
@@ -26,6 +27,7 @@ import {
   Briefcase,
   type LucideIcon,
 } from "lucide-react";
+import { translateCategoryName } from "@/lib/i18n-data";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -192,6 +194,7 @@ function CategoryCell({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const name = translateCategoryName(category.name, useTranslations("categoriesSeeded"));
   const Icon = ICON_MAP[category.icon ?? "circle-dot"] ?? CircleDot;
   const accent = shade(category.color);
   const filled = value.trim() !== "" && Number(value.trim()) > 0;
@@ -216,12 +219,12 @@ function CategoryCell({
         <TooltipTrigger
           render={
             <span className="min-w-0 flex-1 cursor-default truncate text-[11px] font-medium">
-              {category.name}
+              {name}
             </span>
           }
         />
         <TooltipContent side="top" sideOffset={6}>
-          {category.name}
+          {name}
         </TooltipContent>
       </Tooltip>
       <div className="flex items-baseline gap-0.5">

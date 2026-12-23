@@ -61,6 +61,8 @@ export interface ForecastRange {
   periodLength: number;
   /** Counted spending so far this period. */
   spent: number;
+  /** Part of `spent` the user marked one-time. */
+  oneTime: number;
   /** Recurring charges and installments still expected before the period ends. */
   fixedRemaining: number;
   /** Likely period total: low (P20), mid (P50), high (P80) of past cycles' remaining variable spend. */
@@ -205,7 +207,58 @@ export type InsightType =
   | "budget_suggest"
   | "refund"
   | "merchant_merge"
-  | "charged_after_cancel";
+  | "charged_after_cancel"
+  | "season_category"
+  | "season_month"
+  | "holiday_ahead"
+  | "big_charge_ahead"
+  | "category_up"
+  | "category_down"
+  | "small_purchases"
+  | "weekday_peak"
+  | "merchant_more"
+  | "spending_over_income"
+  | "kept_more"
+  | "kept_less"
+  | "lowest_month"
+  | "spare_money"
+  | "small_subscriptions";
+
+/** What a finding is about, for the feed's filter. */
+export type InsightGroup = "ahead" | "now" | "habit" | "good";
+
+const GROUPS: Partial<Record<InsightType, InsightGroup>> = {
+  season_category: "ahead",
+  season_month: "ahead",
+  holiday_ahead: "ahead",
+  big_charge_ahead: "ahead",
+  installments_ending: "ahead",
+  category_up: "habit",
+  small_purchases: "habit",
+  weekday_peak: "habit",
+  merchant_more: "habit",
+  small_subscriptions: "habit",
+  kept_less: "habit",
+  fees: "habit",
+  new_recurring: "habit",
+  budget_suggest: "habit",
+  merchant_merge: "habit",
+};
+
+export function insightGroup(i: Pick<Insight, "type" | "severity">): InsightGroup {
+  return GROUPS[i.type] ?? (i.severity === "good" ? "good" : "now");
+}
+
+/** A few bars beside the text, with the ones the text is about picked out. */
+export interface InsightSpark {
+  points: { day: string; value: number }[];
+  /** First marked bar. */
+  mark: number;
+  /** Last marked bar; just the one when absent. */
+  markEnd?: number;
+  /** What a bar stands for: a budget period unless said otherwise. */
+  unit?: "weekday";
+}
 
 export type InsightSeverity = "alert" | "warn" | "info" | "good";
 
@@ -230,6 +283,9 @@ export interface Insight {
   link?: InsightLink;
   /** Detection-level feedback this insight offers ("not recurring", "not unusual"). */
   feedback?: { key: string; action: "not_recurring" | "not_unusual" };
+  /** The one charge behind the finding, which the user may want to mark as one-time. */
+  oneTime?: { id: number; merchant: string; amount: number };
+  spark?: InsightSpark;
 }
 
 export interface InsightsPayload {

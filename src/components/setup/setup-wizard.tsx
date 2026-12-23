@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { BankStep } from "@/components/setup/bank-step";
 import { AIStep } from "@/components/setup/ai-step";
 import { MonthlyTargetStep } from "@/components/setup/monthly-target-step";

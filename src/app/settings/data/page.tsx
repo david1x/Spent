@@ -21,7 +21,7 @@ import {
   listExcludedMerchants,
   updateSettings,
 } from "@/lib/api";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { WorkspaceDangerCard } from "@/components/settings/workspace-controls";
 import { BANK_PROVIDERS } from "@/lib/types";

@@ -198,3 +198,53 @@ html[lang="he"] {
   0% { opacity: 0; transform: translateY(8px); }
   100% { opacity: 1; transform: translateY(0); }
 }
+
+/* Notifications (src/lib/toast.ts): tinted by kind so they stand apart from
+   the cards behind them, with a bar that runs down until they leave. */
+.cn-toast[data-sonner-toast] {
+  --toast-tint: var(--primary);
+}
+.cn-toast[data-sonner-toast][data-type="success"] {
+  --toast-tint: var(--status-on-track);
+}
+.cn-toast[data-sonner-toast][data-type="info"] {
+  --toast-tint: var(--status-plenty-left);
+}
+.cn-toast[data-sonner-toast][data-type="warning"] {
+  --toast-tint: var(--status-heads-up);
+}
+.cn-toast[data-sonner-toast][data-type="error"] {
+  --toast-tint: var(--status-over);
+}
+.cn-toast[data-sonner-toast][data-styled="true"] {
+  background-color: color-mix(in oklab, var(--toast-tint) 13%, var(--popover));
+  border-color: color-mix(in oklab, var(--toast-tint) 38%, var(--popover));
+  background-image: linear-gradient(var(--toast-tint), var(--toast-tint));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 100% 3px;
+}
+.cn-toast[data-sonner-toast][data-styled="true"]:dir(rtl) {
+  background-position: right bottom;
+}
+.cn-toast[data-sonner-toast][data-styled="true"]:not([data-swipe-out="true"]) {
+  animation: toastCountdown var(--toast-time, 5s) linear forwards;
+}
+/* The timer holds while the toasts are pointed at or the tab is hidden. */
+.cn-toast[data-sonner-toast][data-expanded="true"],
+html[data-tab-hidden] .cn-toast[data-sonner-toast] {
+  animation-play-state: paused !important;
+}
+.cn-toast [data-icon] {
+  color: var(--toast-tint);
+}
+@media (prefers-reduced-motion) {
+  .cn-toast[data-sonner-toast][data-styled="true"] {
+    background-size: 0 3px;
+  }
+}
+
+@keyframes toastCountdown {
+  from { background-size: 100% 3px; }
+  to { background-size: 0% 3px; }
+}

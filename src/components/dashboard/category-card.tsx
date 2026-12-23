@@ -31,7 +31,7 @@ import {
   RotateCcw,
   type LucideIcon,
 } from "lucide-react";
-import { formatCurrency } from "@/lib/formatters";
+import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
 import type { CategoryWithData, BudgetStatus } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
@@ -93,25 +93,20 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
           onClick?.();
         }
       }}
-      className="group w-full cursor-pointer rounded-2xl border border-border bg-card p-5 text-start transition-colors duration-200 ease-out hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+      className="group w-full cursor-pointer rounded-2xl border border-border bg-card px-4 py-3.5 text-start transition-colors duration-200 ease-out hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg"
             style={{ background: tint(data.categoryColor, 0.18) }}
           >
-            <Icon className="h-5 w-5" style={{ color: shade(data.categoryColor) }} />
+            <Icon className="size-4" style={{ color: shade(data.categoryColor) }} />
           </div>
           <div className="min-w-0 flex-1">
-            {parentName && (
-              <div
-                className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground"
-              >
-                {parentName}
-              </div>
-            )}
             <div className="flex items-center gap-1.5">
-              <span className="font-medium leading-tight">{categoryName}</span>
+              <span className="truncate text-sm font-medium leading-tight" title={parentName ? `${parentName} · ${categoryName}` : undefined}>
+                {categoryName}
+              </span>
               {data.isParent && data.childCount != null && (
                 <span
                   className="rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums"
@@ -149,7 +144,7 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
                 </span>
               )}
             </div>
-            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+            <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
               {data.transactionCount}{" "}
               {data.transactionCount === 1
                 ? t("transactionsOne")
@@ -177,14 +172,14 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
         )}
       </div>
 
-      <div className="mt-4">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-3xl tabular-nums">
-            {formatCurrency(data.spent, "ILS", locale)}
+          <span className="font-serif text-xl tabular-nums">
+            {formatWhole(data.spent, locale)}
           </span>
           {!isTracking && data.budget > 0 && (
-            <span className="font-serif text-base tabular-nums text-muted-foreground">
-              / {formatCurrency(data.budget, "ILS", locale)}
+            <span className="text-xs tabular-nums text-muted-foreground">
+              / {formatWhole(data.budget, locale)}
             </span>
           )}
           {!isTracking && data.budget > 0 ? (
@@ -202,13 +197,13 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
                   aria-label={t("editBudget", { name: categoryName })}
                   title={t("editBudget", { name: categoryName })}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
+                  <Pencil className="size-3" />
                 </button>
               }
             />
           ) : null}
         </div>
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground">
           {isTracking || data.budget === 0 ? (
             <BudgetEditPopover
               categoryId={data.categoryId}
@@ -237,30 +232,30 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
       </div>
 
       {!isTracking && carried != null && (
-        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          <CornerDownRight className="size-3.5 shrink-0 rtl:-scale-x-100" aria-hidden />
+        <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted-foreground tabular-nums">
+          <CornerDownRight className="size-3 shrink-0 rtl:-scale-x-100" aria-hidden />
           {Math.abs(carried) < 0.5
             ? t("carriedNone")
             : t(carried > 0 ? "carriedPlus" : "carriedMinus", {
-                amount: formatCurrency(Math.abs(carried), "ILS", locale),
+                amount: formatWhole(Math.abs(carried), locale),
               })}
         </div>
       )}
 
       {!isTracking && (
-        <div className="mt-4 flex items-center justify-between gap-2 text-xs">
+        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
           <div className="text-muted-foreground tabular-nums">
             {data.budget > 0 ? (
               data.spent <= data.budget ? (
                 <>
                   {t("spentLeft", {
-                    amount: formatCurrency(data.remaining, "ILS", locale),
+                    amount: formatWhole(data.remaining, locale),
                   })}
                   {data.perDayRemaining != null && (
                     <>
                       {" · "}
                       {t("perDay", {
-                        amount: formatCurrency(data.perDayRemaining, "ILS", locale),
+                        amount: formatWhole(data.perDayRemaining, locale),
                       })}
                     </>
                   )}
@@ -269,7 +264,7 @@ export function CategoryCard({ data, onClick }: CategoryCardProps) {
                 <>
                   <span className="text-[var(--status-over)]">
                     {t("overAmount", {
-                      amount: formatCurrency(data.spent - data.budget, "ILS", locale),
+                      amount: formatWhole(data.spent - data.budget, locale),
                     })}
                   </span>
                   {t("overByEaseUp")}
@@ -305,7 +300,7 @@ function VsTypical({
     <span className="flex items-center gap-1 tabular-nums">
       <span style={{ color: accent }}>{arrow}</span>
       {Math.abs(rounded) >= 5 && <span>{Math.abs(rounded)}%</span>}
-      <span>{t("vsTypical", { amount: formatCurrency(vsTypical.typical, "ILS", locale) })}</span>
+      <span>{t("vsTypical", { amount: formatWhole(vsTypical.typical, locale) })}</span>
     </span>
   );
 }
@@ -319,8 +314,8 @@ function ProgressDonut({
   color: string;
   status: BudgetStatus;
 }) {
-  const size = 52;
-  const stroke = 5;
+  const size = 38;
+  const stroke = 4;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const visualPercent = Math.min(100, percent);
@@ -349,7 +344,7 @@ function ProgressDonut({
           strokeLinecap="round"
         />
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-xs font-medium tabular-nums">
+      <div className="absolute inset-0 flex items-center justify-center text-[10px] font-medium tabular-nums">
         {percent}%
       </div>
     </div>
@@ -368,7 +363,7 @@ function StatusPill({ status }: { status: BudgetStatus }) {
   const ink = status === "heads-up" ? "var(--status-heads-up-ink)" : m.color;
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums"
+      className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums"
       style={{
         backgroundColor: `color-mix(in oklab, ${m.color} 18%, transparent)`,
         color: ink,

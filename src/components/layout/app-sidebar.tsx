@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Star } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -17,6 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { BookOpen } from "lucide-react";
 import { navItemsFor } from "./nav-items";
 import { useAccess } from "@/components/access-provider";
 import { useTransactionsBadge } from "./use-review-count";
@@ -118,25 +118,24 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter>
+        {readOnly ? null : (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={
+                  <Link href="/guide" onClick={closeOnMobile} aria-current={pathname === "/guide" ? "page" : undefined}>
+                    <BookOpen />
+                    <span>{t("guide")}</span>
+                  </Link>
+                }
+                isActive={pathname === "/guide"}
+                tooltip={t("guide")}
+                className={NAV_BUTTON_CLASS}
+              />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        )}
         <AccountMenu />
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              render={
-                <a
-                  href="https://github.com/david1x/Spent"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Star />
-                  <span>{t("starOnGitHub")}</span>
-                </a>
-              }
-              tooltip={t("starOnGitHub")}
-              className="text-muted-foreground hover:text-sidebar-accent-foreground"
-            />
-          </SidebarMenuItem>
-        </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
   );

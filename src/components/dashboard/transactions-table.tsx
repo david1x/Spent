@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ArrowLeftRight,
   CalendarClock,
@@ -17,6 +17,7 @@ import {
   MoreHorizontal,
   Pencil,
   PiggyBank,
+  Sparkle,
   Split,
   Tag,
   Trash2,
@@ -49,6 +50,7 @@ import {
   updateTransactionCategory,
   suggestCategory,
   updateTransactionText,
+  setTransactionOneTime,
   setTransactionSpread,
   deleteManualTransaction,
   errorCode,
@@ -602,6 +604,12 @@ export function useTransactionRowActions() {
     return ok;
   };
 
+  const toggleOneTime = async (txn: TransactionWithCategory) => {
+    const next = !txn.isOneTime;
+    const ok = await runRowAction(txn.id, () => setTransactionOneTime(txn.id, next));
+    if (ok) toast.success(next ? t("oneTime.markedToast") : t("oneTime.unmarkedToast"));
+  };
+
   const saveSpread = async (txn: TransactionWithCategory, months: number | null): Promise<boolean> => {
     const ok = await runRowAction(txn.id, () => setTransactionSpread(txn.id, months));
     if (ok) {
@@ -631,7 +639,6 @@ export function useTransactionRowActions() {
       return true;
     }
     toast(t("renameApplyPrompt", { count: others, name: named }), {
-      duration: 10_000,
       action: {
         label: t("renameApplyAction", { count: others }),
         onClick: () =>
@@ -652,6 +659,7 @@ export function useTransactionRowActions() {
     openHistory: (txn) => setHistoryId(txn.id),
     editText: (txn) => setEditingTxn(txn),
     spread: (txn) => setSpreadingTxn(txn),
+    toggleOneTime: (txn) => void toggleOneTime(txn),
     split: (txn) => setSplittingTxn(txn),
     wallets: walletsQuery.data ?? [],
     editManual: (txn) => quickAdd({ edit: txn }),
@@ -696,7 +704,6 @@ export function useTransactionRowActions() {
         if (!ok || others === 0) return;
         const name = categoryNameFor(categoryId);
         toast(t("applyToMerchantPrompt", { count: others, merchant: transactionName(txn), category: name }), {
-          duration: 10_000,
           action: {
             label: t("applyToMerchantAction", { count: others }),
             onClick: () =>
@@ -899,6 +906,8 @@ interface RowActions {
   editText: (txn: TransactionWithCategory) => void;
   /** Count the payment over several months in budgets and totals. */
   spread: (txn: TransactionWithCategory) => void;
+  /** Mark an expense as one-time, or back as usual. */
+  toggleOneTime: (txn: TransactionWithCategory) => void;
   /** Share it between several categories. */
   split: (txn: TransactionWithCategory) => void;
   /** Accounts the user keeps by hand, to send a cash withdrawal to. */
@@ -1308,6 +1317,15 @@ function AmountText({
           <bdi>{t("spread.amountLine", { months: txn.spreadMonths, amount: spreadPart })}</bdi>
         </span>
       ) : null}
+      {txn.isOneTime ? (
+        <span
+          className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 text-[11px] font-medium whitespace-nowrap text-primary"
+          title={t("oneTime.hint")}
+        >
+          <Sparkle className="size-2.5" aria-hidden />
+          {t("oneTime.badge")}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -1606,6 +1624,12 @@ function OwnerMoreItems({
           <DropdownMenuItem onClick={() => actions.spread(txn)}>
             <CalendarRange className="h-3.5 w-3.5" />
             {txn.spreadMonths ? t("spread.actionChange") : t("spread.action")}
+          </DropdownMenuItem>
+        ) : null}
+        {txn.isOneTime || (txn.kind === "expense" && txn.chargedAmount < 0) ? (
+          <DropdownMenuItem onClick={() => actions.toggleOneTime(txn)} title={t("oneTime.hint")}>
+            <Sparkle className="h-3.5 w-3.5" />
+            {txn.isOneTime ? t("oneTime.unmark") : t("oneTime.mark")}
           </DropdownMenuItem>
         ) : null}
         {txn.chargedAmount < 0 && txn.type !== "installments" ? (

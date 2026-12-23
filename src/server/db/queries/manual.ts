@@ -228,7 +228,11 @@ function resolveAccount(workspaceId: number, credentialId: unknown, accountNumbe
     .pluck()
     .all(workspaceId, id) as string[];
   const asked = typeof accountNumber === "string" ? accountNumber : "";
-  return { credentialId: id, provider, accountNumber: known.includes(asked) ? asked : (known[0] ?? "imported") };
+  // An account can report a balance before it has any transactions.
+  const reported = db
+    .prepare("SELECT 1 FROM account_balances WHERE credential_id = ? AND account_number = ?")
+    .get(id, asked);
+  return { credentialId: id, provider, accountNumber: known.includes(asked) || reported ? asked : (known[0] ?? "imported") };
 }
 
 /**
@@ -610,6 +614,36 @@ export function setTypedBalance(workspaceId: number, credentialId: number, accou
     throw new ManualError("invalidAmount", "Enter a valid balance.");
   }
   saveTypedBalance(account.credentialId, account.accountNumber, round2(balance));
+}
+
+/**
+ * Lines several accounts up with what they really hold. An account kept by
+ * hand has no reported balance to replace, so its opening balance moves by
+ * the difference and everything written since stays.
+ */
+export function alignBalances(workspaceId: number, raw: unknown): void {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 100) {
+    throw new ManualError("invalidAmount", "Enter a valid balance.");
+  }
+  const db = getDb();
+  db.transaction(() => {
+    const byHand = new Map(listManualAccounts(workspaceId).map((a) => [a.id, a]));
+    for (const item of raw as { credentialId?: unknown; accountNumber?: unknown; balance?: unknown }[]) {
+      const id = Number(item?.credentialId);
+      const account = byHand.get(id);
+      if (!account) {
+        setTypedBalance(workspaceId, id, item?.accountNumber, item?.balance);
+        continue;
+      }
+      if (typeof item.balance !== "number" || !Number.isFinite(item.balance) || Math.abs(item.balance) > MAX_AMOUNT) {
+        throw new ManualError("invalidAmount", "Enter a valid balance.");
+      }
+      db.prepare("UPDATE manual_accounts SET opening_balance = ? WHERE credential_id = ?").run(
+        round2(account.openingBalance + item.balance - account.balance),
+        id
+      );
+    }
+  })();
 }
 
 // ---------------------------------------------------------------------------

@@ -1,10 +1,19 @@
 "use client";
 
+import { Switch } from "@/components/ui/switch";
+import { setInsightPopupOn, useInsightPopupOn } from "@/lib/insight-popup";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
+import {
+  MAX_TOAST_SECONDS,
+  MIN_TOAST_SECONDS,
+  setToastSeconds,
+  toast,
+  useToastSeconds,
+} from "@/lib/toast";
+import { Button } from "@/components/ui/button";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { SectionShell, SettingCard } from "@/components/settings/section-shell";
 import { getSettings, updateSettings } from "@/lib/api";
@@ -112,6 +121,51 @@ export default function AppearanceSettingsPage() {
           })}
         </div>
       </SettingCard>
+
+      <ToastTimeCard />
+      <InsightPopupCard />
     </SectionShell>
+  );
+}
+
+function InsightPopupCard() {
+  const t = useTranslations("settings.appearance");
+  const on = useInsightPopupOn();
+  return (
+    <SettingCard title={t("popupCardTitle")} description={t("popupCardDescription")}>
+      <label className="flex w-fit cursor-pointer items-center gap-3 text-sm font-medium">
+        <Switch checked={on} onCheckedChange={(v) => setInsightPopupOn(v)} />
+        {t("popupCardLabel")}
+      </label>
+    </SettingCard>
+  );
+}
+
+/** How long notifications stay. Kept in this browser, like the theme. */
+function ToastTimeCard() {
+  const t = useTranslations("settings.appearance");
+  const seconds = useToastSeconds();
+  const label = t("toastSeconds", { count: seconds });
+  return (
+    <SettingCard title={t("toastCardTitle")} description={t("toastCardDescription")}>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <input
+          type="range"
+          min={MIN_TOAST_SECONDS}
+          max={MAX_TOAST_SECONDS}
+          step={1}
+          value={seconds}
+          onChange={(e) => setToastSeconds(Number(e.target.value))}
+          aria-label={t("toastCardTitle")}
+          aria-valuetext={label}
+          className="h-6 min-w-44 flex-1 cursor-pointer accent-primary"
+        />
+        <span className="w-20 text-sm font-medium tabular-nums">{label}</span>
+        <Button variant="outline" size="sm" onClick={() => toast.success(t("toastPreview"))}>
+          {t("toastTry")}
+        </Button>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">{t("toastHint")}</p>
+    </SettingCard>
   );
 }

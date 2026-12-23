@@ -19,6 +19,7 @@ import type {
   RoutedInCard,
   LoginCard,
   SpendingTrend,
+  TrendUnit,
   ImportBalance,
   ImportRow,
   ImportResult,
@@ -460,8 +461,8 @@ export function deleteExcludedMerchantRule(id: number) {
   });
 }
 
-export function getSpendingTrend(params: { from: string; to: string }) {
-  const searchParams = new URLSearchParams({ from: params.from, to: params.to });
+export function getSpendingTrend(params: { from: string; to: string; unit?: TrendUnit }) {
+  const searchParams = new URLSearchParams({ from: params.from, to: params.to, unit: params.unit ?? "month" });
   return fetchJSON<SpendingTrend>(`/api/summary/trend?${searchParams}`);
 }
 
@@ -568,6 +569,15 @@ export function setTransactionSpread(id: number, months: number | null) {
   });
 }
 
+/** Mark an expense as one-time (kept out of averages, forecasts and insights), or back as usual. */
+export function setTransactionOneTime(id: number, oneTime: boolean) {
+  return fetchJSON<{ success: boolean }>(`/api/transactions/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ oneTime }),
+  });
+}
+
 export interface CategoryChildBreakdown {
   id: number;
   name: string;
@@ -668,6 +678,16 @@ export function updateCategoryDescription(
   });
 }
 
+/** A category's name in one language. Null goes back to the automatic one. */
+export function setCategoryLabel(categoryId: number, locale: string, text: string | null) {
+  return fetchJSON<{ success: boolean }>(`/api/categories/${categoryId}`, jsonBody("PATCH", { label: { locale, text } }));
+}
+
+/** Asks the connected AI for names the app has no translation for. */
+export function translateCategories(locale: string, ids: number[]) {
+  return fetchJSON<{ translated: number }>("/api/categories/translate", jsonBody("POST", { locale, ids }));
+}
+
 export function setCategoryParent(
   categoryId: number,
   parentId: number | null
@@ -724,7 +744,7 @@ export function getImportLayout(credentialId: number) {
   return fetchJSON<{ layout: ImportLayout | null }>(`/api/integrations/${credentialId}/import`);
 }
 
-const jsonBody = (method: "POST" | "PUT", body: unknown): RequestInit => ({
+const jsonBody = (method: "POST" | "PUT" | "PATCH", body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
@@ -755,6 +775,11 @@ export function deleteManualAccount(id: number) {
 /** What's in a bank account now, for a bank that doesn't report it. */
 export function setAccountBalance(credentialId: number, balance: number, accountNumber?: string) {
   return fetchJSON<{ success: boolean }>(`/api/accounts/${credentialId}/balance`, jsonBody("PUT", { balance, accountNumber }));
+}
+
+/** What each account holds now, as the bank shows it. Saved together. */
+export function alignBalances(balances: { credentialId: number; accountNumber?: string; balance: number }[]) {
+  return fetchJSON<{ success: boolean }>("/api/accounts/balances", jsonBody("PUT", { balances }));
 }
 
 export function createManualTransaction(input: ManualTransactionInput) {

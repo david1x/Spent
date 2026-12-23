@@ -1,39 +1,46 @@
 /**
  * Reads a bank's exported transactions file in the browser and turns it into
  * rows of date / description / amount. Handles CSV (UTF-8 or Windows-1255, the
- * Hebrew code page older bank exports use), Excel .xlsx, and the HTML tables
- * several Israeli banks save with an .xls extension.
+ * Hebrew code page older bank exports use), Excel .xlsx and .xls, and the HTML
+ * or XML tables several Israeli banks save with an .xls extension.
  */
 
 import { unzipSync, strFromU8 } from "fflate";
+import { readXls } from "./read-xls";
+import {
+  excelSerialToDay,
+  FileReadError,
+  isDateFormat,
+  pad,
+  type Cell,
+  type Table,
+} from "./spreadsheet";
 import type { ImportBalance, ImportRow } from "./types";
 
-export type Cell = string | number | null;
-export type Table = Cell[][];
-
-export class FileReadError extends Error {}
+export { FileReadError, type Cell, type Table };
 
 // ---------------------------------------------------------------------------
 // Reading files into a table
 
 export async function readTable(file: File): Promise<Table> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length === 0) throw new FileReadError("The file is empty.");
+  if (bytes.length === 0) throw new FileReadError("empty");
 
   // Zip signature: .xlsx (and .ods, which we don't read).
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return readXlsx(bytes);
   // OLE compound file: the pre-2007 binary .xls format.
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
-    throw new FileReadError(
-      "This is an old-style .xls file, which Spent can't read. Open it in Excel or Google Sheets and save it as .xlsx or .csv."
-    );
+    return readXls(bytes);
   }
   const text = decodeText(bytes);
+  // "XML Spreadsheet 2003", another thing that gets saved as .xls.
+  if (/^\s*<\?xml/.test(text) && /<(\w+:)?Workbook[\s>]/.test(text)) return readXmlSpreadsheet(text);
   if (/^\s*</.test(text) && /<table/i.test(text)) return readHtmlTable(text);
   return readCsv(text);
 }
 
 function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^\uFEFF/, "");
   } catch {
@@ -89,14 +96,32 @@ function readHtmlTable(text: string): Table {
   // The transactions table is the biggest one; the others are headers and totals.
   const tables = [...doc.querySelectorAll("table")];
   const table = tables.sort((a, b) => b.rows.length - a.rows.length)[0];
-  if (!table) throw new FileReadError("Couldn't find a table in this file.");
+  if (!table) throw new FileReadError("noTable");
   return [...table.rows].map((tr) =>
     [...tr.cells].map((td) => td.textContent?.replace(/\s+/g, " ").trim() ?? "")
   );
 }
 
-/** Built-in Excel number formats that are dates. */
-const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
+function readXmlSpreadsheet(text: string): Table {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  const sheet = doc.getElementsByTagNameNS("*", "Table")[0];
+  if (!sheet) throw new FileReadError("noTable");
+  // ss:Index jumps over empty rows and cells.
+  const jump = (el: Element, next: number) => Number(el.getAttribute("ss:Index") ?? next + 1) - 1;
+  const table: Table = [];
+  for (const rowEl of [...sheet.getElementsByTagNameNS("*", "Row")]) {
+    const row: Cell[] = [];
+    for (const cellEl of [...rowEl.getElementsByTagNameNS("*", "Cell")]) {
+      const data = cellEl.getElementsByTagNameNS("*", "Data")[0];
+      const value = data?.textContent ?? "";
+      const type = data?.getAttribute("ss:Type");
+      row[jump(cellEl, row.length)] =
+        value === "" ? null : type === "Number" ? Number(value) : type === "DateTime" ? value.slice(0, 10) : value;
+    }
+    table[jump(rowEl, table.length)] = Array.from(row, (x) => x ?? null);
+  }
+  return Array.from(table, (row) => row ?? []);
+}
 
 function readXlsx(bytes: Uint8Array): Table {
   let files: Record<string, Uint8Array>;
@@ -110,7 +135,7 @@ function readXlsx(bytes: Uint8Array): Table {
         f.name.startsWith("xl/worksheets/sheet"),
     });
   } catch {
-    throw new FileReadError("This file looks like Excel but couldn't be opened. Is it damaged?");
+    throw new FileReadError("damaged");
   }
   const xml = (name: string) => {
     const f = files[name];
@@ -119,7 +144,7 @@ function readXlsx(bytes: Uint8Array): Table {
 
   const workbook = xml("xl/workbook.xml");
   const rels = xml("xl/_rels/workbook.xml.rels");
-  if (!workbook) throw new FileReadError("This Excel file has no sheets.");
+  if (!workbook) throw new FileReadError("noSheets");
 
   // First sheet in tab order, resolved through the workbook relationships.
   const firstSheet = workbook.getElementsByTagName("sheet")[0];
@@ -139,7 +164,7 @@ function readXlsx(bytes: Uint8Array): Table {
     }
   }
   const sheet = xml(sheetPath);
-  if (!sheet) throw new FileReadError("Couldn't read the first sheet of this Excel file.");
+  if (!sheet) throw new FileReadError("noSheets");
 
   const shared = [...(xml("xl/sharedStrings.xml")?.getElementsByTagName("si") ?? [])].map((si) =>
     [...si.getElementsByTagName("t")].map((t) => t.textContent ?? "").join("")
@@ -149,17 +174,16 @@ function readXlsx(bytes: Uint8Array): Table {
   const dateStyles = new Set<number>();
   const styles = xml("xl/styles.xml");
   if (styles) {
-    const customDate = new Set<number>();
-    for (const fmt of [...styles.getElementsByTagName("numFmt")]) {
-      const code = (fmt.getAttribute("formatCode") ?? "").replace(/"[^"]*"|\[[^\]]*\]/g, "");
-      if (/[dmy]/i.test(code) && !/^[#0.,%\s]*$/.test(code)) {
-        customDate.add(Number(fmt.getAttribute("numFmtId")));
-      }
-    }
+    const custom = new Map(
+      [...styles.getElementsByTagName("numFmt")].map((fmt) => [
+        Number(fmt.getAttribute("numFmtId")),
+        fmt.getAttribute("formatCode") ?? "",
+      ])
+    );
     const cellXfs = styles.getElementsByTagName("cellXfs")[0];
     [...(cellXfs?.getElementsByTagName("xf") ?? [])].forEach((xf, i) => {
       const id = Number(xf.getAttribute("numFmtId"));
-      if (BUILTIN_DATE_FORMATS.has(id) || customDate.has(id)) dateStyles.add(i);
+      if (isDateFormat(id, custom.get(id))) dateStyles.add(i);
     });
   }
 
@@ -194,17 +218,6 @@ function columnIndex(ref: string): number {
   let n = 0;
   for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
   return n - 1;
-}
-
-function excelSerialToDay(serial: number): string {
-  // Day 0 is 1899-12-30 once Excel's fictional 1900-02-29 is accounted for.
-  const ms = Math.round(serial) * 86_400_000 + Date.UTC(1899, 11, 30);
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
 }
 
 // ---------------------------------------------------------------------------

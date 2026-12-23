@@ -92,7 +92,7 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
     setReading(true);
     try {
       const next = await readTable(file);
-      if (next.length < 2) throw new FileReadError(t("errorNoRows"));
+      if (next.length < 2) throw new FileReadError("noRows");
       const saved = await getImportLayout(credentialId).catch(() => null);
       const reused = reuseLayout(next, saved?.layout ?? null);
       setTable(next);
@@ -100,7 +100,7 @@ function ImportFlow({ credentialId, onClose }: { credentialId: number; onClose: 
       setRemembered(reused !== null);
       setFileName(file.name);
     } catch (err) {
-      setError(err instanceof FileReadError ? err.message : t("errorUnreadable"));
+      setError(err instanceof FileReadError ? t(`readError.${err.problem}`) : t("errorUnreadable"));
     } finally {
       setReading(false);
     }

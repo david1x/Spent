@@ -236,6 +236,7 @@ interface PendingRow {
   charged_by_user: number;
   charged_amount: number;
   spread_months: number | null;
+  one_time: number;
 }
 
 /** Days apart a pending charge and its settled row can be (the settled one can carry another time, or the next day). */
@@ -268,7 +269,7 @@ export function settleStalePending(
     .prepare(
       `SELECT id, workspace_id, account_number, date, original_amount, original_currency, description,
               dedup_hash, dedup_sequence, category_id, category_source, is_excluded, display_name, note,
-              charged_by_user, charged_amount, spread_months
+              charged_by_user, charged_amount, spread_months, one_time
        FROM transactions
        WHERE credential_id = ? AND status = 'pending' AND account_number IN (${marks}) AND date >= ?
        ORDER BY date, id`
@@ -290,7 +291,7 @@ export function settleStalePending(
     "UPDATE transactions SET category_id = ?, category_source = 'user', needs_review = 0 WHERE id = ?"
   );
   const carryText = db.prepare(
-    "UPDATE transactions SET display_name = COALESCE(display_name, ?), note = COALESCE(note, ?), spread_months = COALESCE(spread_months, ?), is_excluded = MAX(is_excluded, ?) WHERE id = ?"
+    "UPDATE transactions SET display_name = COALESCE(display_name, ?), note = COALESCE(note, ?), spread_months = COALESCE(spread_months, ?), one_time = MAX(one_time, ?), is_excluded = MAX(is_excluded, ?) WHERE id = ?"
   );
   const carryAmount = db.prepare(
     `UPDATE transactions SET charged_auto = charged_amount, charged_auto_estimated = charged_estimated,
@@ -326,11 +327,12 @@ export function settleStalePending(
         p.display_name != null ||
         p.note != null ||
         p.spread_months != null ||
+        p.one_time === 1 ||
         hasSplits.get(p.id) !== undefined;
       if (twin) {
         claimed.push(twin.id);
         if (p.category_source === "user" && twin.category_source !== "user") carryCategory.run(p.category_id, twin.id);
-        carryText.run(p.display_name, p.note, p.spread_months, p.is_excluded, twin.id);
+        carryText.run(p.display_name, p.note, p.spread_months, p.one_time, p.is_excluded, twin.id);
         if (p.charged_by_user === 1) carryAmount.run(p.charged_amount, twin.id);
         moveRequests.run(twin.id, p.id);
         if (!hasSplits.get(twin.id)) moveSplits.run(twin.id, p.id);
@@ -750,6 +752,36 @@ export function getCategorySpendInRange(
     .all(workspaceId, from, to) as CategorySpend[];
 }
 
+export interface DailyTotal {
+  /** Local day, YYYY-MM-DD. */
+  day: string;
+  categoryId: number | null;
+  spent: number;
+  /** The part of `spent` marked one-time. */
+  oneTime: number;
+  income: number;
+}
+
+/**
+ * Money out and in per day and category, counted the way getPeriodTotal and
+ * getIncomeTotal count it. One pass over the range; the caller adds days up
+ * into weeks or months.
+ */
+export function getDailyTotals(workspaceId: number, from: string, to: string): DailyTotal[] {
+  return getDb()
+    .prepare(
+      `SELECT date(date, 'localtime') as day, category_id as categoryId,
+              SUM(CASE WHEN kind = 'expense' THEN ABS(charged_amount) ELSE 0 END) as spent,
+              SUM(CASE WHEN kind = 'expense' AND one_time = 1 THEN ABS(charged_amount) ELSE 0 END) as oneTime,
+              SUM(CASE WHEN kind != 'transfer' AND charged_amount > 0 THEN charged_amount ELSE 0 END) as income
+       FROM spend_rows
+       WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed'
+         AND ${countedSql()}
+       GROUP BY 1, 2`
+    )
+    .all(workspaceId, from, to) as DailyTotal[];
+}
+
 export interface CategoryTopMerchant {
   categoryId: number;
   merchant: string;
@@ -920,6 +952,7 @@ interface TransactionRow {
   charged_estimated?: number | null;
   charged_by_user?: number | null;
   spread_months?: number | null;
+  one_time?: number | null;
   created_at: string;
   updated_at: string;
   category_name?: string | null;
@@ -989,6 +1022,7 @@ function mapTransactionRow(row: unknown): TransactionWithCategory {
     chargedEstimated: r.charged_estimated === 1,
     chargedByUser: r.charged_by_user === 1,
     ...(r.spread_months != null && r.spread_months >= 2 ? { spreadMonths: r.spread_months } : {}),
+    ...(r.one_time === 1 ? { isOneTime: true } : {}),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     categoryName: r.category_name ?? null,
@@ -1229,6 +1263,23 @@ export function setTransactionSpread(workspaceId: number, id: number, months: nu
     "UPDATE transactions SET spread_months = ?, updated_at = datetime('now') WHERE workspace_id = ? AND id = ?"
   ).run(months, workspaceId, id);
   return true;
+}
+
+/**
+ * Marks an expense as one-time (a wedding, a new fridge), or back as usual.
+ * It stays in every total and balance; only what the app learns as "usual"
+ * (averages, forecasts, automatic budgets, insights) leaves it out.
+ * Returns false when there's no such expense.
+ */
+export function setTransactionOneTime(workspaceId: number, id: number, oneTime: boolean): boolean {
+  return (
+    getDb()
+      .prepare(
+        `UPDATE transactions SET one_time = ?, updated_at = datetime('now')
+         WHERE workspace_id = ? AND id = ? AND kind = 'expense'`
+      )
+      .run(oneTime ? 1 : 0, workspaceId, id).changes > 0
+  );
 }
 
 export class ChargedAmountError extends Error {}

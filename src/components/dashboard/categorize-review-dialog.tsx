@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { applyCategorize, getCategories } from "@/lib/api";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import type { CategorizePreview } from "@/lib/api";
 
 interface CategorizeReviewDialogProps {

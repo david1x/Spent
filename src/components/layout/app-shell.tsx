@@ -14,10 +14,15 @@ import { MobileTabBar } from "./mobile-tab-bar";
 import { AmountsToggle } from "./amounts-toggle";
 import { ScopePicker } from "./scope-picker";
 import { QuickAddButton, QuickAddProvider } from "@/components/manual/quick-add";
+import { useAccess } from "@/components/access-provider";
+import { useWelcomeDone, WelcomeGuide } from "@/components/guide/welcome-guide";
+import { InsightPopup } from "@/components/insights/insight-popup";
+import { CategoryLabels } from "@/components/category-labels";
 import { ViewOnlyBadge } from "@/components/sharing/view-only-badge";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
+    <CategoryLabels>
     <SidebarProvider>
       <SyncProvider>
         <QuickAddProvider>
@@ -28,9 +33,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </SidebarInset>
         <MobileTabBar />
+        <Greeting />
         </QuickAddProvider>
       </SyncProvider>
     </SidebarProvider>
+    </CategoryLabels>
+  );
+}
+
+/** What greets someone opening the app: the welcome guide once, then the day's finding. Never both. */
+function Greeting() {
+  const { readOnly } = useAccess();
+  const welcomed = useWelcomeDone();
+  return (
+    <>
+      {readOnly ? null : <WelcomeGuide />}
+      <InsightPopup blocked={!readOnly && !welcomed} />
+    </>
   );
 }
 

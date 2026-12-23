@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo, useSyncExternalStore } from "react";
+import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { getSummary } from "@/lib/api";
@@ -13,6 +13,7 @@ import { SpendingChanges } from "./spending-changes";
 import { PeriodSelector } from "./period-selector";
 import {
   DEFAULT_TREND_RANGE,
+  MonthSpread,
   SpendingTrendView,
   TrendRangePicker,
   trendSpan,
@@ -21,65 +22,38 @@ import {
 import { SyncControl } from "@/components/layout/sync-control";
 import { AINotConnectedBanner } from "@/components/ai-not-connected-banner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { CategoryViewMode } from "@/lib/types";
+import type { CategoryViewMode, TrendUnit } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { useAmountsHidden } from "@/components/layout/amounts-toggle";
 import { useBudgetPeriod } from "@/components/layout/use-budget-period";
-import { formatRangeLabel, periodRange } from "@/lib/period";
+import {
+  blockContaining,
+  blockNumber,
+  formatRangeLabel,
+  type Period,
+  periodRange,
+  shiftBlock,
+  type YearBlock,
+} from "@/lib/period";
+import { useStored, writeStored } from "@/lib/stored";
 
 const VIEW_MODE_KEY = "spent.dashboard.viewMode";
 const PAGE_VIEW_KEY = "spent.budgets.view";
 const TREND_RANGE_KEY = "spent.budgets.trendRange";
 
-type PageView = "month" | "trend";
+type PageView = "month" | YearBlock | "trend";
 
-/** Same-tab writes don't fire "storage", so writers announce themselves. */
-const STORED_EVENT = "spent:stored";
+const PAGE_VIEWS: PageView[] = ["month", "quarter", "half", "year", "trend"];
 
-function readRaw(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/** Remembered per browser. When storage is blocked the choice holds in memory until reload. */
-const memory = new Map<string, string>();
-
-function writeStored(key: string, value: string): void {
-  memory.set(key, value);
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Kept in memory instead.
-  }
-  window.dispatchEvent(new Event(STORED_EVENT));
-}
-
-function subscribeStored(onChange: () => void): () => void {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(STORED_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(STORED_EVENT, onChange);
-  };
-}
-
-/** A remembered choice. The server render gets the fallback, then the browser's value. */
-function useStored<T>(key: string, parse: (raw: string) => T | null, fallback: T): T {
-  const raw = useSyncExternalStore(
-    subscribeStored,
-    () => readRaw(key) ?? memory.get(key) ?? null,
-    () => null
-  );
-  // parse and fallback are module-level constants at every call site.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => (raw != null ? parse(raw) : null) ?? fallback, [raw]);
-}
+/** Bar sizes each stretch offers, the usual one first: three monthly bars say little about a quarter. */
+const BLOCK_UNITS: Record<YearBlock, TrendUnit[]> = {
+  quarter: ["week", "month"],
+  half: ["month", "week"],
+  year: ["month"],
+};
 
 const parseViewMode = (r: string): CategoryViewMode => (r === "expanded" ? "expanded" : "collapsed");
-const parsePageView = (r: string): PageView => (r === "trend" ? "trend" : "month");
+const parsePageView = (r: string): PageView => PAGE_VIEWS.find((v) => v === r) ?? "month";
 
 function parseTrendRange(raw: string): TrendRange | null {
   try {
@@ -92,7 +66,6 @@ function parseTrendRange(raw: string): TrendRange | null {
   }
   return null;
 }
-
 
 export function Dashboard() {
   // Re-render everything below when "Hide amounts" flips; the formatters read it.
@@ -114,6 +87,17 @@ export function Dashboard() {
 
   const { from, to, label: monthLabel, startDay } = useBudgetPeriod(selectedDate, locale);
   const trend = pageView === "trend";
+  const block: YearBlock | null = pageView === "month" || pageView === "trend" ? null : pageView;
+  const stretch = block ? blockContaining(selectedDate, block, startDay) : null;
+  const blockLabel = (span: Period) =>
+    t(`blockLabel.${block ?? "year"}`, {
+      number: block ? blockNumber(span, block) : 1,
+      year: String(span.start.getFullYear()),
+    });
+  const stepBlock = (n: number) => {
+    if (stretch && block) setSelectedDate(shiftBlock(stretch, block, n, startDay).start);
+  };
+  const before = stretch && block ? shiftBlock(stretch, block, -1, startDay) : null;
   const span = trendSpan(trendRange, startDay);
   const trendDays = periodRange(span);
   const trendLabel = formatRangeLabel(span.start, span.end, locale);
@@ -121,7 +105,7 @@ export function Dashboard() {
   const summaryQuery = useQuery({
     queryKey: ["summary", from, to],
     queryFn: () => getSummary({ from, to }),
-    enabled: !trend,
+    enabled: pageView === "month",
   });
 
   const summary = summaryQuery.data;
@@ -130,14 +114,21 @@ export function Dashboard() {
     <>
       <PageHeader
         title={t("pageTitle")}
-        meta={trend ? trendLabel : monthLabel}
+        meta={trend ? trendLabel : stretch ? formatRangeLabel(stretch.start, stretch.end, locale) : monthLabel}
         actions={<SyncControl />}
         toolbar={
-          <>
-            <Tabs value={pageView} onValueChange={(v) => changePageView(v === "trend" ? "trend" : "month")}>
-              <TabsList>
-                <TabsTrigger value="month">{t("viewMonth")}</TabsTrigger>
-                <TabsTrigger value="trend">{t("viewTrend")}</TabsTrigger>
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 2xl:w-auto">
+            <Tabs
+              value={pageView}
+              onValueChange={(v) => changePageView(parsePageView(String(v)))}
+              className="max-sm:w-full"
+            >
+              <TabsList className="max-sm:w-full">
+                {PAGE_VIEWS.map((v) => (
+                  <TabsTrigger key={v} value={v} className="sm:px-2.5">
+                    {t(`view.${v}`)}
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </Tabs>
             {trend ? (
@@ -148,6 +139,15 @@ export function Dashboard() {
                 label={trendLabel}
                 startDay={startDay}
               />
+            ) : stretch ? (
+              <PeriodSelector
+                label={blockLabel(stretch)}
+                onPrev={() => stepBlock(-1)}
+                onNext={() => stepBlock(1)}
+                nextDisabled={stretch.end >= new Date()}
+                prevLabel={t("previousStretch")}
+                nextLabel={t("nextStretch")}
+              />
             ) : (
               <PeriodSelector
                 label={monthLabel}
@@ -155,7 +155,7 @@ export function Dashboard() {
                 onNext={() => setSelectedDate((d) => addMonths(d, 1))}
               />
             )}
-          </>
+          </div>
         }
       />
 
@@ -163,8 +163,21 @@ export function Dashboard() {
         <AINotConnectedBanner />
         {trend ? (
           <SpendingTrendView
+            view="trend"
             from={trendDays.from}
             to={trendDays.to}
+            onOpenMonth={(day) => {
+              setSelectedDate(day);
+              changePageView("month");
+            }}
+          />
+        ) : stretch && block ? (
+          <SpendingTrendView
+            key={block}
+            view={block}
+            {...periodRange(stretch)}
+            units={BLOCK_UNITS[block]}
+            previous={before ? { ...periodRange(before), label: blockLabel(before) } : undefined}
             onOpenMonth={(day) => {
               setSelectedDate(day);
               changePageView("month");
@@ -193,6 +206,8 @@ export function Dashboard() {
             to={to}
           />
         </div>
+
+        <MonthSpread from={from} to={to} />
 
         <div className="flex items-center justify-end">
           <Tabs
