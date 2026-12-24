@@ -64,6 +64,19 @@ const describe = (key: { id: string; transports: string[] }): PublicKeyCredentia
   ...(key.transports.length > 0 ? { transports: key.transports as AuthenticatorTransport[] } : {}),
 });
 
+/**
+ * With one key in the list, the key may leave out which one it used (CTAP 2.0),
+ * and Google Play services then fails halfway through an NFC read. A second id
+ * that belongs to no key makes it always say. Android only: nothing else needs
+ * it. The server never stored that id, so it can't sign anyone in.
+ * https://github.com/fmeum/WearAuthn/issues/53
+ */
+function describeAll(keys: { id: string; transports: string[] }[]): PublicKeyCredentialDescriptor[] {
+  const list = keys.map(describe);
+  if (list.length !== 1 || !/Android/i.test(navigator.userAgent)) return list;
+  return [...list, { ...list[0], id: crypto.getRandomValues(new Uint8Array(64)) }];
+}
+
 function promptError(err: unknown): KeyPromptError {
   const name = err instanceof Error ? err.name : "";
   if (name === "InvalidStateError") return new KeyPromptError("already_added");
@@ -80,7 +93,7 @@ export async function touchKey(request: KeyRequest, signal?: AbortSignal): Promi
       publicKey: {
         challenge: fromBase64url(request.challenge),
         rpId: request.rpId,
-        allowCredentials: request.credentials.map(describe),
+        allowCredentials: describeAll(request.credentials),
         // The password came first, so the key's own PIN would be a third step.
         userVerification: "discouraged",
         timeout: TIMEOUT_MS,
@@ -109,7 +122,7 @@ export async function createKey(request: NewKeyRequest): Promise<NewKeyAnswer> {
         rp: { id: request.rpId, name: "Spent" },
         user: { id: fromBase64url(request.userId), name: request.userName, displayName: request.userName },
         pubKeyCredParams: request.algorithms.map((alg) => ({ type: "public-key", alg })),
-        excludeCredentials: request.exclude.map(describe),
+        excludeCredentials: describeAll(request.exclude),
         authenticatorSelection: { residentKey: "discouraged", userVerification: "discouraged" },
         attestation: "none",
         timeout: TIMEOUT_MS,

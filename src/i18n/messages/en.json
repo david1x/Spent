@@ -1877,7 +1877,7 @@
       "key_needs_https": "Security keys work only over HTTPS with a domain name, or on localhost.",
       "key_exists": "That key is already added.",
       "too_many_keys": "That's the most keys an account can have. Remove one first.",
-      "key_cancelled": "The key wasn't touched in time, or the window was closed. Try again.",
+      "key_cancelled": "The key didn't answer in time, or the window was closed. Try again. On a phone, plugging the key in is the most reliable way.",
       "key_already_added": "This key is already on your account.",
       "key_failed": "The browser couldn't use this key. Try again, or another key.",
       "wrong_password": "Wrong password. Type the one you sign in to Spent with.",
@@ -1926,8 +1926,8 @@
       "useApp": "Use the authenticator app",
       "startOver": "Start over",
       "useKey": "Use a security key",
-      "keyTitle": "Touch your security key",
-      "keyHint": "Plug it in, or hold it to the back of your phone, and touch it.",
+      "keyTitle": "Use your security key",
+      "keyHint": "On a phone, hold it flat against the back and keep it still until it finishes. Or plug it in and touch it.",
       "keyWaiting": "Waiting for the key",
       "keyAgain": "Try again",
       "keysElsewhere": "Your security keys were added on another address, so they can't be used here."
@@ -2005,7 +2005,7 @@
       "twoFactorAddHintKeys": "Confirm with your password, then connect the app on your phone. You'll get new recovery codes in place of the old ones.",
       "twoFactorRemoveHintKeys": "Confirm with your password. After this your security key is your second step.",
       "twoFactorRemovedKeys": "The authenticator app is off. Your security key still protects the account.",
-      "keyTouchNow": "Touch your security key now.",
+      "keyTouchNow": "Plug your security key in and touch it, or hold it still against the back of your phone.",
       "accountPassword": "Your Spent password"
     },
     "keys": {
