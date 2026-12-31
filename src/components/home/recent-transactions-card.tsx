@@ -43,6 +43,7 @@ export function RecentTransactionsCard({ items }: Props) {
   return (
     <CardShell
       label={t("recentActivity")}
+      help="recent"
       action={<CardAction href="/transactions">{t("allTransactions")}</CardAction>}
     >
       <div className="flex flex-col">
@@ -93,6 +94,8 @@ function Row({ txn, locale }: { txn: HomeRecentTransaction; locale: Locale }) {
   const tCat = useTranslations("categoriesSeeded");
   const tBanks = useTranslations("banks");
   const isIncome = txn.kind === "income";
+  // A refund on a card belongs to its category, but it is money coming back.
+  const cameIn = txn.chargedAmount > 0;
   const Icon = isIncome
     ? ArrowDownLeft
     : txn.categoryName
@@ -155,11 +158,11 @@ function Row({ txn, locale }: { txn: HomeRecentTransaction; locale: Locale }) {
       <span
         className={cn(
           "whitespace-nowrap text-end text-[13.5px] tabular-nums",
-          isIncome ? "font-medium text-primary" : "font-medium text-foreground",
+          cameIn ? "font-medium text-primary" : "font-medium text-foreground",
           !txn.isCounted && "font-normal text-muted-foreground"
         )}
       >
-        {isIncome ? "+" : ""}
+        {cameIn ? "+" : ""}
         {amount}
       </span>
     </Link>
@@ -182,7 +185,7 @@ function groupByDay(items: HomeRecentTransaction[]): DayGroup[] {
     }
     group.items.push(txn);
     if (txn.kind === "expense" && txn.isCounted) {
-      group.spent += Math.abs(txn.chargedAmount);
+      group.spent -= txn.chargedAmount;
     }
   }
   return groups;

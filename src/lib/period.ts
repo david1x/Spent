@@ -4,12 +4,16 @@
  * the day before the next one, so the salary opens each period instead of
  * landing a third of the way in and making the first days look overspent.
  *
+ * With "billing" a period closes on the day the credit card is charged, and
+ * card purchases count in the period whose bill they're on. Then what was
+ * spent and what leaves the bank are the same number.
+ *
  * Shared by the server routes and the client pages so both agree on ranges.
  */
 
 import type { Locale } from "@/i18n/routing";
 
-export type BudgetPeriodMode = "calendar" | "payday";
+export type BudgetPeriodMode = "calendar" | "payday" | "billing";
 
 export interface Period {
   /** First day, local midnight. */
@@ -18,8 +22,51 @@ export interface Period {
   end: Date;
 }
 
-/** Day of month a period starts on: 1 for calendar months, else the payday. */
-export function periodStartDay(mode: BudgetPeriodMode, paydayDay: number): number {
+/** How many days after the billing day a debit still belongs to that bill (weekends, holidays). */
+export const BILL_SLIP_DAYS = 4;
+
+/**
+ * Days from the 1st to the start of a billing period: the billing day itself,
+ * or 0 when the card is charged at the end of the month, which makes the
+ * period a calendar month.
+ */
+export function billingBase(billingDay: number): number {
+  const day = Math.max(1, Math.min(31, Math.round(billingDay)));
+  return day >= 28 ? 0 : day;
+}
+
+/** The nominal day of the bill charged on `day`: back to the billing day when a weekend pushed it. */
+export function nominalBillDay(day: string, base: number): string {
+  const d = parseISODay(day);
+  if (!d) return day;
+  const n = d.getDate();
+  if (n <= base || n > base + BILL_SLIP_DAYS) return day;
+  return toISODay(new Date(d.getFullYear(), d.getMonth(), base));
+}
+
+/** The last day of the period a card debit on `day` closes or falls in. */
+export function billCycleEnd(day: string, base: number): string {
+  const d = parseISODay(nominalBillDay(day, base));
+  return d ? toISODay(periodContaining(d, base + 1).end) : day;
+}
+
+/**
+ * The day a transaction counts on (see src/server/db/book-day.ts, the same
+ * rules in SQL). `base` is null when months don't close on the card bill.
+ */
+export function bookDay(made: string, charged: string, isCard: boolean, base: number | null): string {
+  if (base === null || !isCard || charged <= made) return made;
+  const bill = nominalBillDay(charged, base);
+  const end = parseISODay(bill);
+  if (!end) return made;
+  const start = toISODay(periodContaining(end, base + 1).start);
+  const day = made < bill ? made : bill;
+  return day > start ? day : start;
+}
+
+/** Day of month a period starts on: 1 for calendar months, the payday, or the day after the card bill. */
+export function periodStartDay(mode: BudgetPeriodMode, paydayDay: number, billingDay?: number | null): number {
+  if (mode === "billing") return billingBase(billingDay ?? 1) + 1;
   if (mode !== "payday") return 1;
   return Math.max(1, Math.min(28, Math.round(paydayDay)));
 }

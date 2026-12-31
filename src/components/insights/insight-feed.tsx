@@ -108,7 +108,7 @@ export function InsightFeed({
   });
 
   return (
-    <CardShell label={t("feed.label")} action={feed.length > 0 ? t("feed.count", { count: feed.length }) : undefined}>
+    <CardShell label={t("feed.label")} help="insights" action={feed.length > 0 ? t("feed.count", { count: feed.length }) : undefined}>
       {aiProvider && !readOnly ? <AiSummary provider={aiProvider} /> : null}
       {groups.length > 1 ? (
         <div className="mb-2 flex flex-wrap gap-1.5">

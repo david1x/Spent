@@ -21,7 +21,7 @@ interface Span {
 }
 
 const span = (p: Period): Span => ({ from: toISODay(p.start), to: toISODay(p.end) });
-const inSpan = (r: InsightRow, s: Span) => r.day >= s.from && r.day <= s.to;
+const inSpan = (r: InsightRow, s: Span) => r.bookDay >= s.from && r.bookDay <= s.to;
 
 /** A charge this big is a one-off, not a habit. */
 const HABIT_MAX = 1000;
@@ -66,20 +66,20 @@ export interface PatternInput {
   saved: number;
 }
 
+const isPurchase = (r: InsightRow) => r.amount < 0;
+
 export function patternInsights(input: PatternInput): Insight[] {
   const { rows, ctx } = input;
-  // What the user chose to spend: no one-time expenses, bills or installments.
-  const usual = rows.filter(
-    (r) => r.counted && r.kind === "expense" && r.amount < 0 && r.status === "completed" && !r.oneTime
-  );
+  // What the user chose to spend: no one-time expenses, bills or installments. Refunds stay in, to lower the sums.
+  const usual = rows.filter((r) => r.counted && r.kind === "expense" && r.status === "completed" && !r.oneTime);
   const flexible = usual.filter((r) => !ctx.isFixed(r));
   return [
     // Two flights a year apart look like a yearly bill, but they're the very season to warn about.
     ...expensiveMonthsAhead(input, usual, usual.filter((r) => !ctx.isFixed(r) || isYearlyTreat(input, r))),
     ...holidaysAhead(input, flexible),
-    ...bigChargesAhead(input, usual),
+    ...bigChargesAhead(input, usual.filter(isPurchase)),
     ...categoryTrends(input, flexible),
-    ...habits(input, flexible),
+    ...habits(input, flexible.filter(isPurchase)),
     ...balance(input),
     ...smallSubscriptions(input),
   ];
@@ -441,8 +441,8 @@ function balance({ rows, ctx, forecast, income, saved }: PatternInput): Insight[
   const out: Insight[] = [];
   const past = pastPeriods(ctx, 7).map((p) => {
     const own = rows.filter((r) => r.counted && r.status === "completed" && !r.oneTime && inSpan(r, p));
-    const earned = own.filter((r) => r.amount > 0).reduce((s, r) => s + r.amount, 0);
-    const spent = sum(own.filter((r) => r.amount < 0));
+    const earned = own.filter((r) => r.kind === "income").reduce((s, r) => s + r.amount, 0);
+    const spent = sum(own.filter((r) => r.kind === "expense"));
     return { ...p, earned, spent, rate: earned > 0 ? (earned - spent) / earned : null };
   });
   const last = past[0];
@@ -504,7 +504,7 @@ function balance({ rows, ctx, forecast, income, saved }: PatternInput): Insight[
   // Money that looks free once the salary is in and most of the period is behind.
   if (forecast && income?.status === "received" && forecast.dayOfPeriod >= periodLength(ctx.period) * 0.55) {
     const earned = rows
-      .filter((r) => r.counted && r.amount > 0 && r.status === "completed" && r.day >= forecast.periodStart && r.day <= ctx.today)
+      .filter((r) => r.counted && r.kind === "income" && r.status === "completed" && r.bookDay >= forecast.periodStart && r.bookDay <= ctx.today)
       .reduce((s, r) => s + r.amount, 0);
     const aside = Math.max(0, Math.round(saved));
     const spare = earned - forecast.high - aside;

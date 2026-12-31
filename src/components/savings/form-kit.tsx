@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 /** Saves, refreshes everything (a deposit changes most totals), and closes. */
 export function useAssetSave(onDone: () => void) {
@@ -67,10 +68,25 @@ export function AssetDialogShell({
   );
 }
 
-export function Field({ label, hint, htmlFor, children }: { label: string; hint?: ReactNode; htmlFor?: string; children: ReactNode }) {
+export function Field({
+  label,
+  help,
+  hint,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  help?: HelpTopic;
+  hint?: ReactNode;
+  htmlFor?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={htmlFor}>{label}</Label>
+        {help ? <HelpTip topic={help} /> : null}
+      </div>
       {children}
       {hint ? <p className="text-xs text-muted-foreground text-pretty">{hint}</p> : null}
     </div>

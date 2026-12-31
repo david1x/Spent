@@ -187,7 +187,7 @@ function totalsFromRows(rows: TransactionWithCategory[]): DayTotals {
   for (const r of rows) {
     if (notCountedReason(r)) {
       if (r.chargedAmount < 0) totals.notCounted += -r.chargedAmount;
-    } else if (r.chargedAmount < 0) totals.spent += -r.chargedAmount;
+    } else if (r.kind === "expense") totals.spent -= r.chargedAmount;
     else totals.income += r.chargedAmount;
   }
   return totals;
@@ -1243,6 +1243,14 @@ function transferText(
   return t(txn.chargedAmount < 0 ? "transferTo" : "transferFrom", { account: label });
 }
 
+/** When a card purchase leaves the bank. Null when that's the day it was made. */
+function chargeDay(txn: TransactionWithCategory): Date | null {
+  if (BANK_PROVIDERS.find((b) => b.id === txn.provider)?.kind !== "card") return null;
+  const charged = new Date(txn.processedDate);
+  if (Number.isNaN(charged.getTime()) || localDayKey(txn.processedDate) <= localDayKey(txn.date)) return null;
+  return charged;
+}
+
 function MerchantText({
   txn,
   t,
@@ -1253,7 +1261,13 @@ function MerchantText({
   muted: boolean;
 }) {
   const tManual = useTranslations("manual");
+  const locale = useLocale() as Locale;
   const details: string[] = [];
+  const charge = chargeDay(txn);
+  if (charge) {
+    const date = charge.toLocaleDateString(locale === "he" ? "he-IL" : "en-IL", { day: "numeric", month: "short" });
+    details.push(t(charge > new Date() ? "rowLeavesOn" : "rowLeftOn", { date }));
+  }
   const link = transferText(txn, tManual);
   if (link) details.push(link);
   if (txn.isManual && !txn.transfer) details.push(tManual("tag"));
@@ -1869,10 +1883,12 @@ function DayTotalText({ totals, locale }: { totals: DayTotals; locale: Locale })
       </span>
     );
   }
-  if (totals.income > 0) {
+  // More came back that day than was spent.
+  const back = totals.income + Math.max(0, -totals.spent);
+  if (back > 0) {
     parts.push(
       <span key="income" style={{ color: INCOME_INK }}>
-        <bdi>+{formatCurrency(totals.income, "ILS", locale)}</bdi>
+        <bdi>+{formatCurrency(back, "ILS", locale)}</bdi>
       </span>
     );
   }

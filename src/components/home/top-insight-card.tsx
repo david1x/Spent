@@ -28,7 +28,7 @@ export function TopInsightCard() {
   const top = data?.feed.slice(0, 2) ?? [];
 
   return (
-    <CardShell label={t("home.label")} action={<CardAction href="/insights">{t("home.seeAll")}</CardAction>}>
+    <CardShell label={t("home.label")} help="insights" action={<CardAction href="/insights">{t("home.seeAll")}</CardAction>}>
       {isLoading ? (
         <div className="space-y-2">
           <Skeleton className="h-4 w-3/4" />

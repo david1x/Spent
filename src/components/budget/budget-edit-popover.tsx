@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Budget } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { useAccess } from "@/components/access-provider";
+import { HelpTip } from "@/components/ui/help-tip";
 
 /**
  * Set or change a category's monthly budget from wherever the category shows
@@ -170,8 +171,9 @@ function BudgetForm({ categoryId, categoryName, rollup, budget, onDone }: Editor
       className="space-y-3"
     >
       <div>
-        <div className="text-sm font-medium">
+        <div className="flex items-center gap-1.5 text-sm font-medium">
           {t("title", { name: categoryName })}
+          <HelpTip topic="budgetAmount" />
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">{rollup && !has ? t("rollupHint") : t("hint")}</p>
       </div>

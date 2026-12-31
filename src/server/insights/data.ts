@@ -4,6 +4,9 @@ import { getDb } from "../db";
 import { scopeSql } from "../lib/scope";
 import { countedSql } from "../db/queries/counted";
 import { toLocalISODate } from "../lib/date-utils";
+import { isCardProvider } from "../lib/card-bills";
+import { getBillingBase } from "../db/queries/settings";
+import { bookDay } from "@/lib/period";
 
 /** One transaction as the insight engine sees it. */
 export interface InsightRow {
@@ -12,6 +15,8 @@ export interface InsightRow {
   day: string;
   /** Local day it is charged to the card or account. */
   chargeDay: string;
+  /** Local day it counts on: `day`, unless months close on the card bill. Use it for anything summed per period. */
+  bookDay: string;
   /** Signed: negative is money out. */
   amount: number;
   description: string;
@@ -38,6 +43,12 @@ export interface InsightRow {
 /** History the engine reads: enough for annual subscriptions seen twice. */
 export const HISTORY_DAYS = 800;
 
+function daysOf(r: Record<string, unknown>, base: number | null): Pick<InsightRow, "day" | "chargeDay" | "bookDay"> {
+  const day = toLocalISODate(new Date(r.date as string));
+  const chargeDay = toLocalISODate(new Date(r.processed_date as string));
+  return { day, chargeDay, bookDay: bookDay(day, chargeDay, isCardProvider(r.provider as string), base) };
+}
+
 export function loadInsightRows(workspaceId: number, today: Date): InsightRow[] {
   const since = new Date(today.getFullYear(), today.getMonth(), today.getDate() - HISTORY_DAYS);
   const rows = getDb()
@@ -57,10 +68,10 @@ export function loadInsightRows(workspaceId: number, today: Date): InsightRow[] 
     )
     .all(workspaceId, toLocalISODate(since)) as Array<Record<string, unknown>>;
 
+  const base = getBillingBase(workspaceId);
   return rows.map((r) => ({
     id: r.id as number,
-    day: toLocalISODate(new Date(r.date as string)),
-    chargeDay: toLocalISODate(new Date(r.processed_date as string)),
+    ...daysOf(r, base),
     amount: r.charged_amount as number,
     description: r.description as string,
     memo: (r.memo as string | null) ?? null,

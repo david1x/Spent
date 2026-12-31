@@ -34,7 +34,7 @@ export function getCashFlow(
     .get(workspaceId, from, to) as { total: number };
   const expenses = db
     .prepare(
-      `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total
+      `SELECT COALESCE(SUM(-charged_amount), 0) as total
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
          AND status = 'completed' AND kind = 'expense' AND ${countedSql()}`
@@ -88,10 +88,10 @@ export function getHistoricalTrend(
   }
 
   const stmt = db.prepare(
-    // Money out only, like every other spending total: a refund (a positive
-    // row) must not add to what was spent.
-    `SELECT COALESCE(SUM(CASE WHEN charged_amount < 0 THEN -charged_amount ELSE 0 END), 0) as total,
-            COALESCE(SUM(CASE WHEN charged_amount < 0 AND one_time = 1 THEN -charged_amount ELSE 0 END), 0) as oneTime
+    // Signed, like every other spending total: a refund (a positive row)
+    // lowers what was spent.
+    `SELECT COALESCE(SUM(-charged_amount), 0) as total,
+            COALESCE(SUM(CASE WHEN one_time = 1 THEN -charged_amount ELSE 0 END), 0) as oneTime
      FROM spend_rows
      WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
        AND status = 'completed' AND kind = 'expense' AND ${countedSql()}`
@@ -301,7 +301,7 @@ export function getCategorySnapshot(
   const spendRows = db
     .prepare(
       `SELECT category_id as categoryId, description as merchant,
-              SUM(ABS(charged_amount)) as amount, COUNT(DISTINCT id) as count
+              SUM(-charged_amount) as amount, COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
          AND status = 'completed' AND kind = 'expense'
@@ -369,6 +369,8 @@ export function getCategorySnapshot(
   for (const [key, spent] of rolledSpend) {
     const cat = categoryById.get(key);
     if (!cat) continue;
+    // All of it came back.
+    if (spent <= 0) continue;
     const budget = rolledBudget.get(key) ?? 0;
     let topMerchant: string | null = null;
     let topAmount = 0;

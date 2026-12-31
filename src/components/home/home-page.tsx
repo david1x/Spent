@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { getHome } from "@/lib/api";
+import { getHome, getSettings } from "@/lib/api";
 import { PageHeader } from "@/components/layout/app-shell";
 import { SyncControl } from "@/components/layout/sync-control";
 import { AINotConnectedBanner } from "@/components/ai-not-connected-banner";
@@ -22,6 +22,8 @@ import type { HomePayload, HomeSection } from "@/lib/types";
 import { TopInsightCard } from "./top-insight-card";
 import { CashCard } from "./cash-card";
 import { LeftCard } from "./left-card";
+import { BillHeroCard } from "./bill-hero-card";
+import { BillContentsCard, BillingOffer, BillsStripCard } from "./bills-cards";
 import { ManualMatchesCard } from "@/components/manual/matches-card";
 import { useAmountsHidden } from "@/components/layout/amounts-toggle";
 
@@ -60,6 +62,10 @@ export function HomePage() {
     queryFn: getHome,
   });
 
+  // Decides which home this is, so it's asked before anything else is drawn.
+  const { data: settings } = useQuery({ queryKey: ["settings"], queryFn: getSettings, staleTime: 60_000 });
+  const byBill = settings?.budgetPeriod === "billing";
+
   const section = (name: CardSection) =>
     renderSection(name, data, isLoading, isError, skeletonLabels);
 
@@ -78,17 +84,34 @@ export function HomePage() {
         <AINotConnectedBanner className="mb-4 md:mb-5 lg:mb-6" />
         <CategoryRequestsCard className="mb-4 md:mb-5 lg:mb-6" />
         <ManualMatchesCard className="mb-4 md:mb-5 lg:mb-6" />
+        <BillingOffer className="mb-4 md:mb-5 lg:mb-6" />
         <div className="flex flex-col gap-4 md:gap-5 lg:gap-6">
-          <LeftCard />
-          <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]`}>
-            {section("thisMonth")}
-            {section("cashFlow")}
-          </div>
-          <CashCard />
-          <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]`}>
-            {section("categorySnapshot")}
-            {section("historicalTrend")}
-          </div>
+          {!settings ? (
+            <CardSkeleton height={300} />
+          ) : byBill ? (
+            <>
+              <BillHeroCard />
+              <div className={`${ROW_GAP} lg:grid-cols-2`}>
+                <BillContentsCard />
+                <BillsStripCard />
+              </div>
+              <CashCard />
+              {(data?.thisMonth?.budget ?? 0) > 0 ? section("thisMonth") : null}
+            </>
+          ) : (
+            <>
+              <LeftCard />
+              <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]`}>
+                {section("thisMonth")}
+                {section("cashFlow")}
+              </div>
+              <CashCard />
+              <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]`}>
+                {section("categorySnapshot")}
+                {section("historicalTrend")}
+              </div>
+            </>
+          )}
           <div className={`${ROW_GAP} lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]`}>
             {section("recentTransactions")}
             <div className="flex min-w-0 flex-col gap-4 md:gap-5 lg:gap-6">

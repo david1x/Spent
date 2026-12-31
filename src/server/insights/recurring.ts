@@ -84,6 +84,8 @@ export function detectRecurring(
   const groups = new Map<string, Occurrence[]>();
   for (const row of rows) {
     if (row.kind === "transfer" || row.isInstallment || row.amount === 0) continue;
+    // Money a card gives back isn't income to expect again.
+    if (row.kind === "expense" && row.amount > 0) continue;
     const key = merchantKeys.get(row.description) ?? row.description;
     const direction = row.amount < 0 ? "out" : "in";
     const g = groups.get(`${key}|${direction}`) ?? [];

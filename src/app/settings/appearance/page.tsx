@@ -64,7 +64,7 @@ export default function AppearanceSettingsPage() {
 
   return (
     <SectionShell title={t("title")} description={t("description")}>
-      <SettingCard title={t("themeCardTitle")}>
+      <SettingCard title={t("themeCardTitle")} help="theme">
         <div className="grid gap-2 sm:grid-cols-3">
           {themeOptions.map((o) => {
             const isActive = active === o.value;

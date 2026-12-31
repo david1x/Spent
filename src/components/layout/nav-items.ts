@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   CircleUserRound,
+  CreditCard,
   LayoutDashboard,
   Lightbulb,
   PiggyBank,
@@ -12,11 +13,13 @@ import {
 export interface NavItem {
   href: string;
   /** Key in the `nav` message namespace. */
-  labelKey: "home" | "budget" | "savings" | "insights" | "transactions" | "settings" | "account";
+  labelKey: "home" | "bills" | "budget" | "savings" | "insights" | "transactions" | "settings" | "account";
   Icon: LucideIcon;
   match: (pathname: string) => boolean;
   /** Shows the review queue count next to the item. */
   showReviewBadge?: boolean;
+  /** Left out of the phone's tab bar, which has no room for a seventh. Home links to it. */
+  sidebarOnly?: boolean;
 }
 
 /**
@@ -38,6 +41,13 @@ export const NAV_ITEMS: NavItem[] = [
     labelKey: "home",
     Icon: LayoutDashboard,
     match: (p) => p === "/",
+  },
+  {
+    href: "/bills",
+    labelKey: "bills",
+    Icon: CreditCard,
+    match: (p) => p.startsWith("/bills"),
+    sidebarOnly: true,
   },
   {
     href: "/budget",

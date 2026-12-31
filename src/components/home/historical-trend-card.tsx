@@ -41,7 +41,7 @@ export function HistoricalTrendCard({ data, budget, projected }: Props) {
   const currentName = current ? formatMonthName(current.month, locale, "short") : "";
 
   return (
-    <CardShell label={t("last8Months")}>
+    <CardShell label={t("last8Months")} help="lastMonths">
       {!hasData ? (
         <div className="flex flex-1 items-center justify-center py-6 text-sm text-muted-foreground">
           {t("notEnoughHistory")}

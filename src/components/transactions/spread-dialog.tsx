@@ -17,6 +17,7 @@ import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { TransactionWithCategory } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 /** Matches MAX_SPREAD_MONTHS in src/server/db/spend-view.ts. */
 const MAX_MONTHS = 60;
@@ -111,7 +112,10 @@ function SpreadForm({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="spread-months">{t("monthsLabel")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="spread-months">{t("monthsLabel")}</Label>
+          <HelpTip topic="spreadMonths" />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label={t("presetsLabel")} className="flex flex-wrap gap-1.5">
             {PRESETS.map((p) => (

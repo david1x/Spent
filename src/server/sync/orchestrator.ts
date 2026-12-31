@@ -63,6 +63,7 @@ import {
   markSyncHeartbeat,
   markSyncStart,
 } from "@/server/sync/activity";
+import { afterSync } from "@/server/notify/events";
 import { addPreviewStep, closePreview, openPreview } from "@/server/sync/preview";
 import type { CardScope, ScrapeResult } from "@/server/scrapers/types";
 
@@ -80,6 +81,8 @@ export interface ProviderResult {
   updated: number;
   errorMessage?: string;
   syncRunId?: number;
+  /** Not tried: another sync was already on it. */
+  skipped?: boolean;
   /** Other workspaces that received rows from cards routed there. */
   routedWorkspaceIds?: number[];
 }
@@ -323,6 +326,7 @@ async function syncOneCredential(
       ok: false,
       added: 0,
       updated: 0,
+      skipped: true,
       errorMessage: `${meta.label} is already syncing. Its results will show up when that sync finishes.`,
     };
   }
@@ -642,6 +646,8 @@ export async function syncWorkspace(
     categorized += other.categorized;
     aiWarning = aiWarning ?? other.aiWarning;
   }
+  // Last, when the new rows have their categories and links.
+  afterSync(workspaceId, results, routedWorkspaceIds);
 
   return {
     workspaceId,

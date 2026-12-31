@@ -54,7 +54,8 @@
     "ownerAccount": "Owner",
     "viewOnlyAccount": "View only",
     "guide": "Guide",
-    "savings": "Savings"
+    "savings": "Savings",
+    "bills": "Card bills"
   },
   "home": {
     "pageTitle": "Home",
@@ -155,7 +156,7 @@
     "bankTxnCount": "{count, plural, one {# transaction} other {# transactions}}",
     "needsYou": "Needs you",
     "spentSinceDate": "Spent since {date}",
-    "lastPayCycle": "your last pay cycle",
+    "lastPayCycle": "last month",
     "trendExpandedHint": "Hover a month for its figures; click one to see its transactions.",
     "paceTipTitle": "Day {day} of {total}",
     "editBudget": "Edit {name} budget",
@@ -205,6 +206,7 @@
       "equals": "Left",
       "cardsDue": "The bank has {bank}. {amount} of card purchases weren't charged yet, so they're taken off here.",
       "perDay": "{amount} a day until {date}",
+      "perDayAfterBills": "{amount} a day until {date}, after the bills still to come",
       "stale": "{account} was last updated {when}, so this may be off.",
       "staleMany": "{count} accounts weren't updated lately, so this may be off.",
       "missing": "{account} has no balance, so it isn't included.",
@@ -238,7 +240,48 @@
     },
     "cashFlowSaved": "Put into savings",
     "cashFlowUnsaved": "Taken from savings",
-    "oversavedHint": "You put aside more than this month left over."
+    "oversavedHint": "You put aside more than this month left over.",
+    "bill": {
+      "label": "My month",
+      "leftAfter": "Left after the bill of {date}",
+      "usual": "About {amount} if spending goes on as usual",
+      "billOn": "Card bill of {date}",
+      "openBill": "Open the bill of {date}",
+      "soFar": "so far",
+      "soFarOf": "so far, usually ends at about {amount}",
+      "carried": "Left after the last bill",
+      "lateBill": "The last bill, {amount}, hasn't left the bank yet. It's already taken off here.",
+      "income": "Income",
+      "salaryDue": "Salary of {amount} expected on {date}",
+      "salaryLate": "Salary of {amount} was expected on {date} and hasn't arrived yet",
+      "nextSalary": "Next salary expected on {date}",
+      "noSalary": "No regular salary found yet",
+      "direct": "Straight from the bank",
+      "saved": "To savings",
+      "cards": "Card bills",
+      "other": "Not counted",
+      "equals": "Left after the bill",
+      "arrived": "{amount} arrived",
+      "stillIn": "{amount} still expected",
+      "alreadyOut": "{amount} already out",
+      "stillOut": "{amount} still to go",
+      "contents": "What's in the next bill",
+      "allPurchases": "All purchases",
+      "mine": "My bills",
+      "allBills": "All bills",
+      "tipTotal": "Total",
+      "tipSoFar": "So far",
+      "tipInstallments": "Installments ahead",
+      "tipStatus": "Status",
+      "offer": {
+        "title": "See your month by the card bill?",
+        "body": "Your card is charged on day {day}. The month can close on that day, and each purchase counts on its bill. You'll see one number: what's left after the bill. You can go back in Settings.",
+        "accept": "Yes, by the bill",
+        "dismiss": "Not now",
+        "done": "Months now close on the card bill",
+        "failed": "Couldn't save that."
+      }
+    }
   },
   "syncPill": {
     "noBanksConnected": "No banks connected",
@@ -523,7 +566,11 @@
       "hint": "Counts in your totals and balance, but not in averages, forecasts or insights",
       "markedToast": "Marked as one-time. Averages and insights now leave it out.",
       "unmarkedToast": "Counted as usual spending again."
-    }
+    },
+    "datesByBill": "By card bill",
+    "datesByPurchase": "By purchase day",
+    "rowLeavesOn": "charged {date}",
+    "rowLeftOn": "charged {date}"
   },
   "dashboard": {
     "syncing": "Syncing…",
@@ -604,8 +651,8 @@
     "vsLastMonthFlat": "flat vs last month",
     "vsTypical": "vs {amount} typical",
     "ofBudget": "of {amount}",
-    "phraseLeadCycle": "You've spent {amount} of your {budget} target this pay cycle",
-    "phraseSpentThisCycle": "You've spent {amount} this pay cycle.",
+    "phraseLeadCycle": "You've spent {amount} of your {budget} target this month",
+    "phraseSpentThisCycle": "You've spent {amount} this month.",
     "sunburstTitle": "Where it went",
     "sunburstSubtitle": "Spending by category this period",
     "sunburstSpent": "spent",
@@ -724,7 +771,8 @@
       "categories": "Categories",
       "data": "Data & privacy",
       "security": "Security",
-      "sharing": "Sharing"
+      "sharing": "Sharing",
+      "notifications": "Notifications"
     },
     "workspace": {
       "nameTitle": "Workspace name",
@@ -751,8 +799,8 @@
       "monthlyTargetPlaceholder": "e.g. 10000",
       "typicalLast3": "Typical last 3 months: {amount} / mo",
       "noPriorHistory": "No prior month history yet. Set a target you'd like to aim for.",
-      "syncWindowTitle": "Sync window & payday",
-      "syncWindowDescription": "How far back each sync reaches, and the day your monthly cycle resets.",
+      "syncWindowTitle": "Sync window",
+      "syncWindowDescription": "How far back each sync reaches.",
       "monthsToSync": "Months to sync",
       "banksLimit": "Banks limit history to roughly 12 months.",
       "payday": "Payday",
@@ -779,7 +827,13 @@
       "fxUpdating": "Updating…",
       "fxUpdated": "Rates updated through {date}. {count, plural, =0 {No amounts changed.} one {# amount recalculated.} other {# amounts recalculated.}}",
       "fxUpToDate": "Rates are up to date.",
-      "fxUpdateFailed": "Couldn't reach the Bank of Israel. Check your connection and try again."
+      "fxUpdateFailed": "Couldn't reach the Bank of Israel. Check your connection and try again.",
+      "monthTitle": "My month",
+      "monthDescription": "When a month starts and ends",
+      "budgetPeriodBilling": "By the card bill (day {day})",
+      "billingDay": "Card billing day",
+      "billingHint": "The month closes on the card bill, and each purchase counts on the bill it's on. So the month's spending matches what leaves the bank. Transactions can still be seen by the day you bought.",
+      "calendarHint": "Each purchase counts in the month you made it, even if the card is charged later."
     },
     "appearance": {
       "title": "Appearance",
@@ -988,6 +1042,76 @@
       "deleteEverything": "Delete everything",
       "deleteFailedFallback": "Delete failed",
       "deletedToast": "Deleted {txCount} transactions, {memoryCount} memory entries"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "description": "Hear about a card bill, a failed sync or a large purchase without opening Spent.",
+      "loadFailed": "Couldn't load the notification settings.",
+      "devices": {
+        "title": "Phone and computer",
+        "description": "Straight to the screen, even when Spent is closed. Turn it on from each device you want it on.",
+        "turnOn": "Turn on for this device",
+        "turningOn": "Turning on...",
+        "on": "This device gets notifications.",
+        "turnedOn": "Notifications are on for this device",
+        "turnedOff": "This device won't get notifications any more",
+        "unsupported": "This browser can't show notifications. Try Chrome, Edge, Firefox or Safari.",
+        "insecure": "Notifications only work at a secure address, one that starts with https. Open Spent from that address and turn them on there.",
+        "needsInstall": "On an iPhone or iPad, first add Spent to the home screen: Share, then Add to Home Screen. Open it from the new icon and come back here.",
+        "denied": "Notifications for Spent are blocked in this browser. Allow them in the browser's site settings, then reload the page.",
+        "notAllowed": "The browser wasn't given permission, so nothing changed.",
+        "subscribeFailed": "The browser couldn't turn notifications on. Check the internet connection and try again.",
+        "thisDevice": "This device",
+        "added": "Added {date}",
+        "lastSent": "last notification {date}",
+        "test": "Send a test",
+        "remove": "Stop notifications to {name}",
+        "removed": "Removed",
+        "private": "The message is locked before it leaves. Only your device can read it, not the company that passes it on."
+      },
+      "discord": {
+        "title": "Discord",
+        "description": "A message in a channel of your choice.",
+        "step1": "In Discord, open the settings of a channel only you can see.",
+        "step2": "Go to Integrations, then Webhooks, and create a new webhook.",
+        "step3": "Copy its URL and paste it here.",
+        "field": "Webhook address",
+        "connect": "Connect",
+        "connecting": "Sending a message...",
+        "connected": "Connected. A first message is waiting in the channel",
+        "on": "Connected to Discord.",
+        "test": "Send a test",
+        "disconnect": "Disconnect",
+        "disconnected": "Discord disconnected",
+        "details": "Include amounts and shop names",
+        "detailsHint": "Discord and everyone in the channel can read what is sent. When this is off, the message only says that something happened."
+      },
+      "events": {
+        "title": "What to notify about",
+        "description": "Each thing is sent once.",
+        "billSoon": "A card bill is coming",
+        "billSoonHint": "How much will leave the bank, and how much is in your accounts now.",
+        "billDays": "How long before",
+        "billDaysValue": "{count, plural, one {One day before} other {# days before}}",
+        "hour": "What time",
+        "syncFailed": "The daily sync failed",
+        "syncFailedHint": "Which bank, and what to do about it.",
+        "bigPurchase": "A large purchase",
+        "bigPurchaseHint": "More than usual for you, or a large amount at a new shop.",
+        "noChannel": "Nothing is sent yet. Turn on a device or connect Discord above.",
+        "noAutoSync": "The daily sync is off, so purchases are only noticed when you sync yourself.",
+        "autoSyncLink": "Turn on daily sync"
+      },
+      "testSent": "Sent. It should arrive in a few seconds",
+      "error": {
+        "badWebhook": "This isn't a Discord webhook address. It starts with https://discord.com/api/webhooks/",
+        "webhookGone": "Discord doesn't know this webhook. It may have been deleted. Create a new one and paste it here.",
+        "deviceGone": "This device doesn't accept notifications any more, so it was removed from the list. Turn them on from it again.",
+        "badDevice": "The browser gave an address that can't be used.",
+        "refused": "The message was turned down. Try to disconnect and connect again.",
+        "unreachable": "Couldn't reach the notification service. Check the server's internet connection and try again.",
+        "generic": "Something went wrong. Try again."
+      }
     }
   },
   "setup": {
@@ -2508,7 +2632,7 @@
       "hint": "About two minutes",
       "sync": "Check that the sync ran and nothing is waiting for a code.",
       "review": "Go over new transactions: approve categories, and mark anything unusual as a one-time expense.",
-      "left": "Look at \"What's left\" on Home. The daily amount beside it is the number to keep in mind."
+      "left": "Look at the big number on Home: that's what you'll have left. The question mark beside each number says what's in it."
     },
     "monthly": {
       "title": "Once a month",
@@ -2523,7 +2647,7 @@
       "title": "Common questions",
       "bankDiffers": {
         "q": "Why isn't \"What's left\" the same as my bank balance?",
-        "a": "The bank doesn't show card purchases it hasn't charged yet; Spent takes them off, because that money is already spent. On Home, switch to \"In the bank now\" to see the bank's own number. If that one is off too, press \"Match my bank\" and type the real balance."
+        "a": "The bank doesn't show card purchases it hasn't charged yet; Spent takes them off, because that money is already spent. When the month closes on the bill, the number also includes salary and bills still on their way. What's in the bank right now is under \"My accounts\" on Home. If that's off too, press \"Match my bank\" and type the real balance."
       },
       "oneTime": {
         "q": "I had one very large expense. Won't it ruin the averages?",
@@ -2568,6 +2692,22 @@
       "pension": {
         "q": "How do I follow a pension or investments?",
         "a": "Banks don't report them here, so you type the value once a month, from the fund's own app. Spent knows how much you put in, and shows the rest as a gain or a loss. It never counts as income until you take it out."
+      },
+      "byBill": {
+        "q": "I know my month by the card bill. Can Spent work that way?",
+        "a": "Yes. In Settings, General, under \"My month\", choose to close the month on the card bill. Every purchase then counts in the bill it's charged on, and Home shows one number: what's left after the next bill. The Card bills page shows what each bill is made of. In Transactions you can still switch to the day you bought."
+      },
+      "salary": {
+        "q": "My salary comes in the middle of the month. Is it counted before it arrives?",
+        "a": "Yes, as expected income. Spent learns the day and the usual amount from past months, adds it to what you'll have left, and marks it as not in yet. Once the salary arrives, the real amount takes its place."
+      },
+      "refund": {
+        "q": "I got a refund on my card. Is it income?",
+        "a": "No. It lowers what you spent in that category, because the money simply came back. Real income is only what's paid into the bank, such as a salary."
+      },
+      "notify": {
+        "q": "Can Spent tell me when something happens?",
+        "a": "Yes. In Settings, under Notifications, turn it on from your phone, connect a Discord channel, or both. Spent tells you before a card bill, when the daily sync fails, and when a large purchase comes in. The phone needs the https address of your server, and an iPhone also needs Spent on its home screen."
       }
     }
   },
@@ -2750,6 +2890,193 @@
       "unlink": "Unlink",
       "moreFlows": "{count, plural, one {1 older one isn't shown} other {# older ones aren't shown}}",
       "start": "Start"
+    }
+  },
+  "help": {
+    "label": "What is this?",
+    "budgetPeriod": "When a month starts and ends, everywhere in the app: home, budgets and insights.",
+    "billingDay": "The day of the month your credit card bill leaves the bank.",
+    "payday": "The day of the month your salary arrives.",
+    "monthsToSync": "How far back to ask the bank for transactions on the next sync.",
+    "cycleLeft": "The money you'll have in your accounts right after the card bill leaves, counting everything still expected before it: salary, rent and other regular payments.",
+    "cycleUsual": "The same number, less what you usually still buy by card between today and the bill. It's based on your last months, without one-time purchases.",
+    "cycleBill": "All the card purchases that are on the next bill so far. More can still join until the card closes it.",
+    "cycleCarried": "What was in your accounts after the previous card bill left. This is what the month started with.",
+    "cycleIncome": "Money that came in this month, plus regular income that hasn't arrived yet, like your salary.",
+    "cycleDirect": "What leaves the account without a card: rent, loans, standing orders, cash. Includes regular payments still to come.",
+    "cycleSaved": "Money moved to savings and investments. Not spending, but no longer free to use.",
+    "cycleCards": "The card bills of this month: ones the bank already paid, and the one still ahead.",
+    "cycleOther": "Transfers and transactions you chose not to count. They moved money, so they're part of the sum.",
+    "bills": "What your credit cards take from the bank each month. Lighter color is installments already agreed to that aren't on the bill yet.",
+    "billCategories": "The purchases on this bill, grouped by category. Adds up to exactly the bill's total.",
+    "billStatus": "Whether the bank's payment was found, and whether it equals what the purchases add up to.",
+    "billCurrent": "The bill still collecting purchases. It closes on your card's billing day.",
+    "billFuture": "What's already known for the following bills: purchases made after the card closed the month, and installments.",
+    "billPast": "Bills from the past year. Open one to see everything that was on it.",
+    "datesBy": "By card bill: everything the bill includes, even a purchase from an earlier month. By purchase day: what you bought in these dates, whenever it's charged.",
+    "left": "The money in all your accounts now, less card purchases the bank hasn't been charged for yet.",
+    "leftThisPeriod": "Only this month: what came in less what went out.",
+    "carryOver": "On: what was left from last month is added to this one. Off: each month starts from zero.",
+    "carriedIn": "What was left in your accounts when this month began.",
+    "income": "Money that came in this month. Transfers between your own accounts don't count.",
+    "spent": "Everything spent this month, by card, from the bank and in cash. Card purchases count on the day you bought, and a refund lowers the total.",
+    "saved": "Money moved to savings and investments. Not spending, but no longer free to use.",
+    "other": "Transfers, and transactions you chose not to count.",
+    "cardsWaiting": "Purchases already made that the bank hasn't been charged for yet.",
+    "accounts": "What each account holds, as of its last update. Savings are counted separately.",
+    "upcoming": "Salary, rent, card bills and other regular payments that should still come. Found from your past transactions.",
+    "monthSpent": "What you've spent so far this month. Transfers between your accounts and money put into savings don't count.",
+    "pace": "The full part of the bar is what you've spent. The striped part is where it's heading at this rate. The line is today.",
+    "cashFlow": "What came in this month against what went out. Transfers between your own accounts aren't counted on either side.",
+    "cashFlowLeft": "This month's income, less spending and less what you put into savings. It doesn't include money left from earlier months.",
+    "whereItWent": "This month's spending by category, from the biggest. When a category has a budget, the bar shows how much of it is used.",
+    "lastMonths": "What you spent in each of the last months. The average leaves out one-time expenses and the month that's still running.",
+    "recent": "The latest transactions, by the day you bought. The number next to each day is that day's spending.",
+    "toReview": "Transactions with no category, and ones the app wasn't sure about. Going over them makes all the numbers more accurate.",
+    "banks": "When each bank and card was last updated. Orange means it's been a while, or that the last sync failed.",
+    "insights": "Things worth knowing that were found in your transactions: unusual charges, price increases, and what's coming up.",
+    "topMerchants": "The businesses where you spent the most this month.",
+    "budgetGauge": "The ring shows how much of the budget is used. The small line on it is today: a ring that passes the line means you're spending faster than planned.",
+    "sunburst": "How this month's spending splits between categories. The inner ring is the main categories, the outer ring is what's inside them.",
+    "changes": "Categories where you spent more or less than the month before. While the month is running, the same number of days is compared.",
+    "spread": "Spending over time. A transaction you spread over several months counts a part in each of them.",
+    "trendAverage": "The usual amount: half of the months were above it and half below. One-time expenses and the month still running aren't part of it.",
+    "trendIncome": "All the money that came in during these dates. Transfers between your own accounts don't count.",
+    "trendGrid": "Each row is a category and each column is a month. A darker cell means more was spent there.",
+    "categoryBudgets": "Each category: what was spent and how much of its budget is used. Click an amount to change the budget.",
+    "budgetAmount": "The most you want to spend on this category in a month.",
+    "budgetVsLast": "The difference from the month before. A plus means you spent more.",
+    "budgetAvg": "The average size of one purchase in this category this month.",
+    "budgetDaily": "What was spent in this category on each day.",
+    "netWorth": "Everything you have: bank and cash, savings and investments, less card purchases that weren't charged yet.",
+    "savedMonth": "What you moved into savings and investments this month, less what you took out. The percent is the part of this month's income that went there from your accounts.",
+    "savingsAccounts": "Money kept aside: deposits, savings plans, cash at home. A deposit here isn't spending.",
+    "investmentAccounts": "Money whose value goes up and down: stocks, funds, pension. Update its value from time to time to see the real gain.",
+    "assetStart": "What was already there on the day you start following it. Everything after it is added on top.",
+    "assetStartDate": "The day this amount was correct. Transactions before it won't be counted here.",
+    "assetValue": "What it's worth now, as the bank or the investment house shows it.",
+    "assetPutIn": "Only your own money that went in, without gains. The gain is the value less this.",
+    "goalAmount": "How much you want to reach.",
+    "goalDay": "By when. With a date, you'll see how much to put in every month to make it.",
+    "flowFrom": "The account the money left. If it's one of yours, both sides are updated and nothing counts as spending.",
+    "flowTo": "The account the money goes to. If it's one of yours, both sides are updated and nothing counts as income.",
+    "forecast": "Where this month's spending will probably end. It's a range, because no month is exactly like the last.",
+    "forecastSpent": "What was already spent this month.",
+    "forecastFixed": "Regular payments that should still come this month, like rent, insurance and subscriptions.",
+    "forecastEveryday": "What usually goes on everyday shopping until the end of the month, by your last months.",
+    "forecastTarget": "What it's compared with: your monthly target, or your usual month if you didn't set one.",
+    "committed": "Money that's already promised in the coming months: installments and regular payments. New purchases aren't here.",
+    "upcomingDays": "Payments and income expected in the coming days. Found from what repeats in your transactions.",
+    "recurring": "Charges that come back regularly. The yearly amount is what each one costs in a whole year.",
+    "recap": "A summary of the last month that ended.",
+    "recapNet": "What was left from that month: income less spending.",
+    "fees": "What the bank and the cards charged for their service in the last 12 months. Often it can be lowered with a phone call.",
+    "mainIncome": "Your biggest regular income, usually a salary, and whether it arrived this month.",
+    "typicalIncome": "The usual amount of this income in the last months.",
+    "budgetIdeas": "Suggested budgets, based on what you usually spend. One click sets it, and you can always change it.",
+    "merge": "Two names that look like the same business. Merging them makes the regular charges more accurate.",
+    "sumSpent": "The total of the expenses in the list below, after refunds. A payment spread over months counts here in full, in the month it was paid.",
+    "sumIn": "The total income in the list below.",
+    "notCounted": "Transfers between your accounts, card bill payments and transactions you chose not to count. They stay out so nothing is counted twice.",
+    "txnAccount": "Where the money came from or went to. For a card, the purchase joins its next bill.",
+    "txnDate": "The day you bought or got the money, not the day the bank charged it.",
+    "txnDescription": "The name shown in the list, like the name of the store.",
+    "txnNote": "A few words for yourself. You can search by them.",
+    "transferFrom": "The account the money leaves. A transfer isn't spending and isn't income.",
+    "transferTo": "The account the money goes into.",
+    "spreadMonths": "Splits one payment between several months in the reports, like a yearly insurance. The bank charge itself doesn't change.",
+    "txnAmount": "The amount used in all the totals. The bank's original amount is kept, and you can go back to it.",
+    "monthlyTarget": "How much you'd like to spend in a whole month, on everything together. The home and budget screens compare to it.",
+    "autoSync": "The app brings new transactions by itself once a day. The computer or server has to be on at that time.",
+    "theme": "Light, dark, or the same as your device.",
+    "budgetOrTracking": "With a budget, the category has a monthly limit. Tracking only shows how much was spent, with no limit.",
+    "countsInTotals": "When off, the category's transactions stay in the list but don't change any total.",
+    "parentGroup": "The bigger category this one belongs to. Its spending is added to the group's total.",
+    "categoryDescription": "A short explanation that helps the AI put transactions in the right category.",
+    "claudeKey": "A personal key from the Claude website. It's kept encrypted on your computer and used only to sort transactions.",
+    "ollamaUrl": "The address where Ollama runs. If it's on the same computer, there's no need to change it.",
+    "ollamaModel": "The AI model that sorts the transactions. A bigger one is more accurate but slower.",
+    "aiProvider": "Who sorts the transactions into categories. Ollama runs only on your computer. Claude sends the transaction names over the internet.",
+    "backupPassword": "Locks the backup file. Without this password nobody can open it, not even you, so keep it somewhere safe.",
+    "backupFile": "A backup file this app made before. Restoring replaces what's here now.",
+    "workspaceName": "A workspace keeps its own banks, budgets and transactions, separate from the others. The name is only for you.",
+    "accountLabel": "A name of your own for this bank or card, shown everywhere instead of the bank's name.",
+    "bankLogin": "The same details you use on the bank's website. They're kept encrypted on your computer and used only to bring transactions.",
+    "showBrowser": "Opens the sync's browser window on the screen, to see what happens. Useful when a sync fails.",
+    "notifyDevices": "Messages that pop up on the phone or computer, like in any other app. Each device is turned on from the device itself.",
+    "notifyDiscord": "A webhook is an address that lets Spent write in one channel, and nothing else. It is kept encrypted, and it can be deleted in Discord at any time.",
+    "notifyDetails": "On: \"Large purchase: ₪900, Ikea\". Off: \"A large purchase came in\". Your phone always gets the full message.",
+    "notifyBill": "The amount is what has been bought on the card so far. It can still grow until the card company closes the bill.",
+    "notifyBillDays": "How many days before the bill leaves the bank to say so. That leaves time to move money.",
+    "notifyHour": "Israel time. If the server was off at that hour, it goes out when it's back, until 10 at night.",
+    "notifySync": "Only for the sync that runs by itself. When you sync yourself, the result is on the screen. A bank that keeps failing is mentioned once a week.",
+    "notifyPurchase": "Compared with what you usually spend at the same shop and in the same category. Rent, installments and other regular payments don't count. At most 3 per sync."
+  },
+  "bills": {
+    "pageTitle": "Card bills",
+    "loadFailed": "Couldn't load the bills.",
+    "noBills": "No card bills yet. They show up here after the first sync of a credit card.",
+    "group": {
+      "current": "The next bill",
+      "future": "Already set for later",
+      "past": "Past bills"
+    },
+    "billOf": "Bill of {date}",
+    "purchaseCount": "{count, plural, one {# purchase} other {# purchases}}",
+    "installmentsAhead": "{amount} in installments still to be listed",
+    "status": {
+      "upcoming": "Filling up",
+      "paid": "Charged",
+      "different": "Doesn't match",
+      "waiting": "Waiting for the bank",
+      "unknown": "Not seen in a bank"
+    },
+    "cards": "By card",
+    "byCategory": "What it went on",
+    "purchases": "Purchases",
+    "empty": "Nothing here yet.",
+    "immediate": "{count, plural, one {One purchase charged the day it was made} other {# purchases charged the day they were made}}",
+    "leavesOn": "Leaves the bank on {date} · {count, plural, one {one purchase so far} other {# purchases so far}}",
+    "leftOn": "Left the bank on {date} · {count, plural, one {one purchase} other {# purchases}}",
+    "waitingFor": "Was due on {date}. The bank hasn't shown it yet.",
+    "notSeen": "{count, plural, one {One purchase} other {# purchases}}. No connected bank shows this bill.",
+    "bankTookMore": "The bank took {amount}, which is {gap} more than the purchases add up to.",
+    "bankTookLess": "The bank took {amount}, which is {gap} less than the purchases add up to.",
+    "moreCategories": "{count, plural, one {One more category} other {# more categories}}",
+    "boughtOn": "bought {date}",
+    "pending": "waiting for approval",
+    "showAll": "Show all {count}",
+    "showLess": "Show less"
+  },
+  "notices": {
+    "billSoon": {
+      "title": "{days, plural, =0 {Card bill today} one {Card bill tomorrow} other {Card bill in # days}}",
+      "body": "{amount} leaves the bank on {date}. {cards}",
+      "balance": "Your accounts hold {amount} now.",
+      "short": "Your accounts hold only {amount} now, less than the bill.",
+      "brief": "It leaves the bank on {date}. The amount is in Spent."
+    },
+    "syncFailed": {
+      "title": "{count, plural, one {{bank} didn't sync} other {# banks didn't sync}}",
+      "unknown": "The daily sync failed. The reason is in Spent, under bank accounts.",
+      "briefTitle": "The daily sync needs attention",
+      "brief": "The details are in Spent, under bank accounts."
+    },
+    "bigPurchase": {
+      "title": "Large purchase: {amount}",
+      "body": "{merchant}, {date}",
+      "firstTime": "This is the first time you bought there.",
+      "check": "This is more than you usually spend there or in this category.",
+      "briefTitle": "A large purchase came in",
+      "brief": "The details are in Spent, under transactions."
+    },
+    "connected": {
+      "title": "Spent is connected",
+      "body": "Notifications will arrive in this channel."
+    },
+    "test": {
+      "title": "It works",
+      "body": "This is what a notification from Spent looks like."
     }
   }
 }

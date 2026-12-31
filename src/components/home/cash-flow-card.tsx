@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n/routing";
 import type { HomeCashFlow } from "@/lib/types";
 import { CardShell } from "./card-shell";
 import { formatWhole } from "./home-format";
+import { HelpTip } from "@/components/ui/help-tip";
 
 interface Props {
   data: HomeCashFlow;
@@ -32,7 +33,7 @@ export function CashFlowCard({ data, period }: Props) {
   const hasFlow = income > 0 || expenses > 0 || saved > 0;
 
   return (
-    <CardShell label={t("moneyInAndOut")}>
+    <CardShell label={t("moneyInAndOut")} help="cashFlow">
       <div className="flex flex-1 flex-col gap-3">
         {hasFlow && (
           <div ref={containerRef} className="relative mt-1 mb-0.5" onMouseLeave={hide}>
@@ -75,7 +76,11 @@ export function CashFlowCard({ data, period }: Props) {
           </Row>
         </Link>
         <Link href={link("spending")} className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-          <Row label={t("cashFlowSpent")}>{formatWhole(expenses, locale)}</Row>
+          <Row label={t("cashFlowSpent")}>
+            {/* Early in a month, a refund can be all there is. */}
+            {expenses < 0 ? "+" : ""}
+            {formatWhole(expenses, locale)}
+          </Row>
         </Link>
         {saved !== 0 ? (
           <Link href="/savings" className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
@@ -88,7 +93,10 @@ export function CashFlowCard({ data, period }: Props) {
 
         <div className="border-t border-border pt-3">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
-            <span className="text-[13.5px]">{t("leftThisMonth")}</span>
+            <span className="flex items-center gap-1.5 text-[13.5px]">
+              {t("leftThisMonth")}
+              <HelpTip topic="cashFlowLeft" />
+            </span>
             <span className="font-serif text-[1.625rem] leading-none tabular-nums">
               {net < 0 ? "−" : ""}
               {formatWhole(net, locale)}
@@ -114,7 +122,7 @@ export function CashFlowCard({ data, period }: Props) {
                 })}
                 .
               </span>{" "}
-              {t("cashFlowNotCountedHint")}
+              {t("cashFlowNotCountedHint")} <HelpTip topic="notCounted" className="align-[-3px]" />
             </p>
           </div>
         ) : null}

@@ -27,6 +27,7 @@ import { ProviderBadge } from "./provider-badge";
 import { TwoFactorSection } from "./two-factor-section";
 import { ShowBrowserSection } from "./show-browser-section";
 import { useTranslations } from "next-intl";
+import { HelpTip } from "@/components/ui/help-tip";
 
 type Sub = "pick" | "form" | "ready";
 
@@ -674,7 +675,10 @@ function CredentialForm({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor={`${info.id}-label`}>Account label</Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor={`${info.id}-label`}>Account label</Label>
+              <HelpTip topic="accountLabel" />
+            </div>
             <Input
               id={`${info.id}-label`}
               value={label}

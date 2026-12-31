@@ -21,6 +21,7 @@ import { ASSET_ICONS, whole } from "./asset-format";
 import { LinkDialog, type LinkTarget } from "./link-dialog";
 import { FlowDialog, ValueDialog } from "./money-dialogs";
 import { NetWorthCard, SavedCard } from "./overview-cards";
+import { HelpTip } from "@/components/ui/help-tip";
 
 const STACK = "flex flex-col gap-4 md:gap-5 lg:gap-6";
 const TOP_ROW = "grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
@@ -129,6 +130,7 @@ function Section({
     <section>
       <div className="mb-3 flex items-baseline gap-2.5 px-0.5">
         <h2 className="text-[15px] font-semibold">{t(purpose)}</h2>
+        <HelpTip topic={purpose === "savings" ? "savingsAccounts" : "investmentAccounts"} className="self-center" />
         {assets.length > 1 ? (
           <span className="text-[13px] text-muted-foreground tabular-nums">
             <bdi dir="ltr">{whole(purpose === "savings" ? data.totals.savings : data.totals.investments, locale)}</bdi>

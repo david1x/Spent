@@ -169,22 +169,22 @@ function AssetForm({
 
       {asset ? (
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t("startBalance")} htmlFor="asset-balance">
+          <Field label={t("startBalance")} help="assetStart" htmlFor="asset-balance">
             <MoneyInput id="asset-balance" value={balance} onChange={setBalance} />
           </Field>
-          <Field label={t("startDate")} htmlFor="asset-date">
+          <Field label={t("startDate")} help="assetStartDate" htmlFor="asset-date">
             <Input id="asset-date" type="date" value={date} max={today} className="h-9" onChange={(e) => setDate(e.target.value)} />
           </Field>
           <p className="col-span-2 -mt-1 text-xs text-muted-foreground text-pretty">{t("startHint")}</p>
         </div>
       ) : (
-        <Field label={t("balance")} hint={t("balanceHint")} htmlFor="asset-balance">
+        <Field label={t("balance")} help="assetValue" hint={t("balanceHint")} htmlFor="asset-balance">
           <MoneyInput id="asset-balance" big value={balance} onChange={setBalance} />
         </Field>
       )}
 
       {purpose === "investment" ? (
-        <Field label={asset ? t("startPutIn") : t("putIn")} hint={t("putInHint")} htmlFor="asset-put-in">
+        <Field label={asset ? t("startPutIn") : t("putIn")} help="assetPutIn" hint={t("putInHint")} htmlFor="asset-put-in">
           <MoneyInput id="asset-put-in" value={putIn} placeholder={t("optional")} onChange={setPutIn} />
         </Field>
       ) : null}
@@ -233,10 +233,10 @@ function GoalFields({
   const t = useTranslations("savings.form");
   return (
     <div className="mt-3 grid grid-cols-2 gap-3">
-      <Field label={t("goalAmount")} htmlFor="asset-goal">
+      <Field label={t("goalAmount")} help="goalAmount" htmlFor="asset-goal">
         <MoneyInput id="asset-goal" value={target} onChange={setTarget} />
       </Field>
-      <Field label={t("goalDay")} htmlFor="asset-goal-day">
+      <Field label={t("goalDay")} help="goalDay" htmlFor="asset-goal-day">
         <Input
           id="asset-goal-day"
           type="date"

@@ -46,6 +46,14 @@ import type { Locale } from "@/i18n/routing";
 import { ManualMatchesCard } from "@/components/manual/matches-card";
 import { useAmountsHidden } from "@/components/layout/amounts-toggle";
 import { useBudgetPeriod } from "@/components/layout/use-budget-period";
+import { HelpTip } from "@/components/ui/help-tip";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useStored, writeStored } from "@/lib/stored";
+
+/** In a month that closes on the card bill: list what's on the bill, or what was bought in those days. */
+type DatesBy = "bill" | "purchase";
+const DATES_BY_KEY = "spent.transactions.datesBy";
+const parseDatesBy = (raw: string): DatesBy => (raw === "purchase" ? "purchase" : "bill");
 
 /** Filters a link can open the page with. A search alone shows all time. */
 export interface TransactionsInitialFilters {
@@ -70,6 +78,9 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
     linkedRange ? "custom" : initial?.search ? "all" : "month"
   );
   const [custom, setCustom] = useState<{ from: string; to: string } | null>(linkedRange);
+  // Dates picked by hand are days of purchase; a link's are the period its number came from.
+  const [byHand, setByHand] = useState(false);
+  const datesBy = useStored<DatesBy>(DATES_BY_KEY, parseDatesBy, "bill");
   const [search, setSearch] = useState(initial?.search ?? "");
   const [categoryFilter, setCategoryFilter] = useState<number[]>(
     initial?.categoryId != null ? [initial.categoryId] : []
@@ -109,6 +120,8 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
   const allCategories = allCategoriesQuery.data ?? [];
   const expandedCategoryIds = expandCategoryFilterIds(categoryFilter, allCategories);
 
+  const canSwitchDates = budgetPeriod.byBill && preset !== "all" && !(preset === "custom" && byHand);
+  const dates = budgetPeriod.byBill && ((preset === "custom" && byHand) || datesBy === "purchase") ? "purchase" : undefined;
   const listFrom = reviewOnly ? undefined : from;
   const listTo = reviewOnly ? undefined : to;
   const transactionsQuery = useQuery({
@@ -116,6 +129,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
       "transactions",
       listFrom,
       listTo,
+      dates,
       reviewOnly,
       search,
       categoryFilter,
@@ -129,6 +143,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
       getTransactions({
         from: listFrom,
         to: listTo,
+        dates,
         review: reviewOnly || undefined,
         search: search.trim() || undefined,
         categoryIds: expandedCategoryIds,
@@ -162,6 +177,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
   const selectionKey = JSON.stringify([
     from,
     to,
+    dates,
     reviewOnly,
     search,
     categoryFilter,
@@ -205,11 +221,13 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
             to={to}
             onPresetChange={(next) => {
               setPreset(next);
+              setByHand(false);
               setPage(0);
             }}
             onCustomApply={(f, tTo) => {
               setCustom({ from: f, to: tTo });
               setPreset("custom");
+              setByHand(true);
               setPage(0);
             }}
             onPrev={preset === "all" ? undefined : () => step(-1)}
@@ -248,6 +266,24 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
           }}
           counts={aggregates?.counts}
         />
+
+        {canSwitchDates && !reviewOnly ? (
+          <div className="flex items-center gap-2">
+            <Tabs
+              value={datesBy}
+              onValueChange={(v) => {
+                writeStored(DATES_BY_KEY, v === "purchase" ? "purchase" : "bill");
+                setPage(0);
+              }}
+            >
+              <TabsList>
+                <TabsTrigger value="bill">{t("datesByBill")}</TabsTrigger>
+                <TabsTrigger value="purchase">{t("datesByPurchase")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <HelpTip topic="datesBy" />
+          </div>
+        ) : null}
 
         {reviewOnly ? (
           <ReviewBanner

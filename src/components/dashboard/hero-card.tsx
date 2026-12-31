@@ -7,6 +7,7 @@ import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
 import type { DashboardSummary } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 interface HeroCardProps {
   data: DashboardSummary | undefined;
@@ -77,7 +78,10 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
   const topFour = sorted.slice(0, 4);
   const rest = sorted.slice(4);
   const restTotal = rest.reduce((sum, c) => sum + c.spent, 0);
-  const grandTotal = sorted.reduce((sum, c) => sum + c.spent, 0);
+  const categorized = sorted.reduce((sum, c) => sum + c.spent, 0);
+  // Under a shekel is rounding, not spending with no category.
+  const uncategorized = periodTotal - categorized >= 1 ? periodTotal - categorized : 0;
+  const grandTotal = categorized + uncategorized;
 
   const legend = [
     ...topFour.map((c) => ({
@@ -96,6 +100,16 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
           },
         ]
       : []),
+    ...(uncategorized > 0
+      ? [
+          {
+            name: t("uncategorized"),
+            color: "var(--muted-foreground)",
+            amount: uncategorized,
+            pct: (uncategorized / grandTotal) * 100,
+          },
+        ]
+      : []),
   ];
 
   const verdict = computeVerdict(budgetedSpent, totalBudget, timeElapsedPercent);
@@ -110,14 +124,19 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
   const body = (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
+        {hasBudget ? <HelpTip topic="budgetGauge" className="me-1.5 align-[-3px]" /> : null}
         {todayPhrase}
-        {" · "}
-        {t("youHavePaydayPrefix")}{" "}
-        <span className="font-medium text-foreground">
-          {daysUntilPayday}{" "}
-          {daysUntilPayday === 1 ? t("daysOne") : t("daysOther")}
-        </span>{" "}
-        {t("untilPayday")}
+        {daysUntilPayday !== null && (
+          <>
+            {" · "}
+            {t("youHavePaydayPrefix")}{" "}
+            <span className="font-medium text-foreground">
+              {daysUntilPayday}{" "}
+              {daysUntilPayday === 1 ? t("daysOne") : t("daysOther")}
+            </span>{" "}
+            {t("untilPayday")}
+          </>
+        )}
       </p>
       <h2 className="text-2xl leading-snug font-semibold tracking-tight text-balance md:text-3xl lg:text-[2.5rem] lg:leading-[1.15]">
         <HeroPhrase

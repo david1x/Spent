@@ -30,6 +30,7 @@ async function handleGET(request: Request) {
     getTransactionsSummary(workspaceId, from, to, {
       credentialIds: credentialIds.length > 0 ? credentialIds : undefined,
       accounts: accounts.length > 0 ? accounts : undefined,
+      byPurchaseDay: searchParams.get("dates") === "purchase",
     })
   );
 }

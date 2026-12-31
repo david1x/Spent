@@ -62,6 +62,7 @@ import { useActiveWorkspaceId } from "@/lib/workspace-store";
 import { MoveToWorkspace } from "@/components/settings/move-to-workspace";
 import { useBankSync } from "@/components/settings/use-bank-sync";
 import { LoginCardsSection } from "@/components/settings/login-cards-section";
+import { HelpTip } from "@/components/ui/help-tip";
 
 export interface BankDetailSheetProps {
   open: boolean;
@@ -410,7 +411,10 @@ function CredentialsForm({
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor={`${info.id}-label`}>Account label</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor={`${info.id}-label`}>Account label</Label>
+          <HelpTip topic="accountLabel" />
+        </div>
         <Input
           id={`${info.id}-label`}
           value={label}
@@ -423,8 +427,9 @@ function CredentialsForm({
         </p>
       </div>
 
-      <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         Credentials
+        <HelpTip topic="bankLogin" />
       </div>
       {paused ? (
         <p className="-mt-2 text-xs text-muted-foreground">{tBank("pausedLabelOnly")}</p>

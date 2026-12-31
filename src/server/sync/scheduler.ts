@@ -1,5 +1,6 @@
 import "server-only";
 
+import { announceSyncFailures, logFailure } from "@/server/notify/events";
 import { runAllWorkspaces } from "@/server/sync/orchestrator";
 import { getGlobalSetting } from "@/server/db/queries/settings";
 
@@ -129,7 +130,8 @@ async function fire(): Promise<void> {
   state.running = true;
   console.log("[scheduler] running");
   try {
-    await runAllWorkspaces(undefined, undefined, "scheduled");
+    const summaries = await runAllWorkspaces(undefined, undefined, "scheduled");
+    void announceSyncFailures(summaries.flatMap((s) => s.providers)).catch(logFailure);
     console.log("[scheduler] done");
   } catch (err) {
     console.error("[scheduler] run failed:", err);

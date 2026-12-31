@@ -33,6 +33,7 @@ import { BudgetDetailSheet } from "./budget-detail-sheet";
 import type { SpendingTrend, TrendCategory, TrendPeriod, TrendUnit } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { BudgetEditPopover } from "@/components/budget/budget-edit-popover";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 // ---------------------------------------------------------------------------
 // The range
@@ -467,14 +468,14 @@ function TrendHero({
   const first = parseISODay(periods[0].from)!;
   const last = parseISODay(periods[periods.length - 1].to)!;
 
-  const stats: { label: string; value: string; note?: string }[] = [
-    { label: t("statAverage"), value: formatWhole(average, locale) },
+  const stats: { label: string; value: string; note?: string; help?: HelpTopic }[] = [
+    { label: t("statAverage"), value: formatWhole(average, locale), help: "trendAverage" },
     { label: t("statHighest"), value: formatWhole(highest.spent, locale), note: periodLabel(highest, bcp, "long") },
     // Stepping through quarters or years, the one before says more than the lowest month.
     previous && previous.spent > 0
       ? { label: previous.label, value: formatWhole(previous.spent, locale) }
       : { label: t("statLowest"), value: formatWhole(lowest.spent, locale), note: periodLabel(lowest, bcp, "long") },
-    { label: t("statIncome"), value: formatWhole(income, locale) },
+    { label: t("statIncome"), value: formatWhole(income, locale), help: "trendIncome" },
   ];
 
   return (
@@ -500,7 +501,10 @@ function TrendHero({
       <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-6 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label}>
-            <dt className="text-xs text-muted-foreground">{s.label}</dt>
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {s.label}
+              {s.help ? <HelpTip topic={s.help} /> : null}
+            </dt>
             <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">{s.value}</dd>
             {s.note ? <dd className="text-xs text-muted-foreground">{s.note}</dd> : null}
           </div>
@@ -596,7 +600,10 @@ function PeriodBars({
     <section className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl">{title}</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {title}
+            <HelpTip topic="spread" />
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
         {action}
@@ -782,7 +789,10 @@ function CategoryGrid({
   return (
     <section className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
       <div className="mb-5">
-        <h2 className="font-serif text-2xl">{t("gridTitle")}</h2>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {t("gridTitle")}
+            <HelpTip topic="trendGrid" />
+          </h2>
         <p className="mt-1 text-sm text-muted-foreground">{t(unit === "month" ? "gridSubtitle" : "gridSubtitleWeeks")}</p>
       </div>
 

@@ -44,7 +44,7 @@ export function NetWorthCard({ data }: { data: AssetsPayload }) {
   const colors = PARTS.map((p) => p.color);
 
   return (
-    <CardShell label={t("label")}>
+    <CardShell label={t("label")} help="netWorth">
       <div className="font-serif text-[2.75rem] leading-none tracking-tight tabular-nums sm:text-[3.25rem]">
         <bdi dir="ltr">{whole(totals.netWorth, locale)}</bdi>
       </div>
@@ -152,7 +152,7 @@ export function SavedCard({ data }: { data: AssetsPayload }) {
   }));
 
   return (
-    <CardShell label={t("label")}>
+    <CardShell label={t("label")} help="savedMonth">
       <div className={cn("font-serif text-[2.25rem] leading-none tabular-nums", now.amount < 0 && "text-status-over")}>
         <bdi dir="ltr">{whole(now.amount, locale)}</bdi>
       </div>

@@ -24,7 +24,7 @@ export function TopMerchantsCard({ items }: Props) {
   const max = items[0]?.total ?? 0;
 
   return (
-    <CardShell label={t("topMerchantsMonth")}>
+    <CardShell label={t("topMerchantsMonth")} help="topMerchants">
       <ul className="flex flex-1 flex-col gap-3">
         {items.map((m, i) => {
           const widthPct = max > 0 ? (m.total / max) * 100 : 0;

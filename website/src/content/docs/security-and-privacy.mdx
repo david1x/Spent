@@ -40,11 +40,12 @@ This means:
 
 ## What goes over the network
 
-Three kinds of traffic happen during a sync:
+This is all the traffic there is:
 
 1. **Bank logins** — Spent opens a headless Chromium tab and logs into your bank's website using the credentials you provided. This traffic goes directly between your computer and your bank.
 2. **AI categorization** — if you chose Claude, **only the merchant name and amount** of each new transaction are sent to Anthropic's API in batches of 50. Your bank credentials are never sent. If you chose Ollama, this traffic stays on your machine.
-3. **No analytics, no telemetry, no crash reports.** Spent does not phone home. Ever.
+3. **Notifications, only if you turn them on.** A message to your phone or computer passes through the browser maker's push service, encrypted so that only your device can read it. A message to Discord can be read by Discord and by everyone in the channel, so you can leave out amounts and shop names.
+4. **No analytics, no telemetry, no crash reports.** Spent does not phone home. Ever.
 
 ## The threat model
 

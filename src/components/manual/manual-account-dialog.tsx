@@ -22,6 +22,7 @@ import { toISODay } from "@/lib/period";
 import type { ManualAccount } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useManualError } from "./use-manual-error";
+import { HelpTip } from "@/components/ui/help-tip";
 
 /** Create or edit an account kept by hand: a cash wallet, or any other with a starting balance. */
 export function ManualAccountDialog({
@@ -176,7 +177,10 @@ function AccountForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor="manual-account-balance">{t("openingBalance")}</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="manual-account-balance">{t("openingBalance")}</Label>
+            <HelpTip topic="assetStart" />
+          </div>
           <div className="flex items-center gap-1.5 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring" dir="ltr">
             <span className="text-sm text-muted-foreground">₪</span>
             <input
@@ -193,7 +197,10 @@ function AccountForm({
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="manual-account-date">{t("openingDate")}</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="manual-account-date">{t("openingDate")}</Label>
+            <HelpTip topic="assetStartDate" />
+          </div>
           <Input id="manual-account-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>

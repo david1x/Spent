@@ -18,7 +18,8 @@ import {
 } from "@/server/db/queries/budgets";
 import { getPeriodStartDay, getWorkspaceSetting } from "@/server/db/queries/settings";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
-import { computeStatus, daysUntil, nextPayday, pacePhrase } from "@/server/lib/pace";
+import { computeStatus, pacePhrase } from "@/server/lib/pace";
+import { daysToIncome } from "@/server/insights/cash";
 import {
   dayOfPeriod,
   periodContaining,
@@ -60,9 +61,10 @@ async function handleGET(request: Request) {
   const elapsedDays = Math.max(1, dayOfPeriod(period, today));
   const timeElapsedPercent = Math.min(100, (elapsedDays / totalDays) * 100);
 
-  const paydayDay = Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1");
-  const payday = nextPayday(today, paydayDay);
-  const daysUntilPayday = Math.max(0, daysUntil(payday));
+  const daysUntilPayday = daysToIncome(workspaceId, today);
+  // Today counts: it can still be spent in. Null for a period that isn't running.
+  const isRunning = today >= period.start && toISODay(today) <= toISODay(period.end);
+  const daysLeft = isRunning ? totalDays - elapsedDays + 1 : 0;
 
   const { from: prevFrom, to: prevTo } = periodRange(shiftPeriod(period, -1, startDay));
 
@@ -148,8 +150,8 @@ async function handleGET(request: Request) {
     const budget = withCarry(baseBudget, carriedOver.get(cat.id));
     const remaining = Math.max(0, budget - spent);
     const perDayRemaining =
-      daysUntilPayday > 0 && remaining > 0
-        ? remaining / daysUntilPayday
+      daysLeft > 0 && remaining > 0
+        ? remaining / daysLeft
         : null;
     const percentSpent = budget > 0 ? (spent / budget) * 100 : 0;
     const status = computeStatus(spent, budget, timeElapsedPercent);
@@ -251,7 +253,7 @@ async function handleGET(request: Request) {
 
     const remaining = Math.max(0, budget - spent);
     const perDayRemaining =
-      daysUntilPayday > 0 && remaining > 0 ? remaining / daysUntilPayday : null;
+      daysLeft > 0 && remaining > 0 ? remaining / daysLeft : null;
     const percentSpent = budget > 0 ? (spent / budget) * 100 : 0;
     const status = computeStatus(spent, budget, timeElapsedPercent);
 
@@ -399,7 +401,6 @@ async function handleGET(request: Request) {
     overallPercentSpent,
     timeElapsedPercent,
     daysUntilPayday,
-    paydayDay,
     todayLabel,
     monthLabel,
     pacePhrase: phrase,

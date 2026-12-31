@@ -14,7 +14,8 @@ import {
 import { getPeriodStartDay, getWorkspaceSetting } from "@/server/db/queries/settings";
 import { getNextRunAt } from "@/server/sync/scheduler";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
-import { daysUntil, nextPayday, pacePhrase } from "@/server/lib/pace";
+import { pacePhrase } from "@/server/lib/pace";
+import { daysToIncome } from "@/server/insights/cash";
 import {
   dayOfPeriod,
   periodContaining,
@@ -74,10 +75,6 @@ async function handleGET(request: Request) {
   const elapsedDays = Math.max(1, dayOfPeriod(period, now));
   const timeElapsedPercent = Math.min(100, (elapsedDays / totalDays) * 100);
 
-  const paydayDay = Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1");
-  const payday = nextPayday(now, paydayDay);
-  const daysUntilPayday = Math.max(0, daysUntil(payday));
-
   const errors: HomeSectionError[] = [];
 
   const thisMonth = safe<HomeThisMonth>("thisMonth", errors, () => {
@@ -119,7 +116,7 @@ async function handleGET(request: Request) {
       spent,
       budget,
       pacePhrase: phrase,
-      daysUntilPayday,
+      daysUntilPayday: daysToIncome(workspaceId, now),
       timeElapsedPercent,
       monthLabel,
       periodStart: from,
@@ -130,6 +127,7 @@ async function handleGET(request: Request) {
       paceStatus,
       lastPeriodSameDays: hasHistory ? prevSpent : null,
       lastPeriodStart: prevFrom,
+      lastPeriodDays: prevElapsedDay,
     };
   });
 

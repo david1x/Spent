@@ -21,8 +21,9 @@ export function MobileTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-card/85 lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-6 px-1 pt-1">
-        {navItemsFor(readOnly).map((item) => {
-          const active = item.match(pathname);
+        {navItemsFor(readOnly).filter((item) => !item.sidebarOnly).map((item) => {
+          // Bills open from Home, so its tab stays lit there.
+          const active = item.match(pathname) || (item.href === "/" && pathname.startsWith("/bills"));
           const label = t(item.labelKey);
           const badge =
             item.showReviewBadge && reviewCount != null && reviewCount > 0

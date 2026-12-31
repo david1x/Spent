@@ -7,6 +7,7 @@ import { Download, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { HelpTip } from "@/components/ui/help-tip";
 
 /** Matches MIN_PASSWORD_LENGTH in src/server/lib/backup.ts. */
 const MIN_PASSWORD = 8;
@@ -73,7 +74,10 @@ function ExportBackup() {
         <p className="mt-0.5 text-xs text-muted-foreground">{t("exportHint")}</p>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="backup-password" className="text-xs text-muted-foreground">{t("password")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="backup-password" className="text-xs text-muted-foreground">{t("password")}</Label>
+          <HelpTip topic="backupPassword" />
+        </div>
         <Input
           id="backup-password"
           type="password"
@@ -140,7 +144,10 @@ export function RestoreBackup({ heading = true }: { heading?: boolean }) {
         </div>
       ) : null}
       <div className="space-y-1.5">
-        <Label htmlFor="restore-file" className="text-xs text-muted-foreground">{t("file")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="restore-file" className="text-xs text-muted-foreground">{t("file")}</Label>
+          <HelpTip topic="backupFile" />
+        </div>
         <Input
           id="restore-file"
           type="file"

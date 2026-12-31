@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useAssetKind, useAssetName } from "./asset-card";
 import { dayText, signed, whole } from "./asset-format";
 import { AssetDialogShell } from "./form-kit";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 /** Everything that happened in one account: money in and out, and what it was worth. */
 export function AssetDetails({ asset, onClose }: { asset: Asset | null; onClose: () => void }) {
@@ -52,9 +53,10 @@ function Details({ asset }: { asset: Asset }) {
     setAsking(null);
   };
 
-  const stats = [
-    { label: t("value"), text: whole(asset.value, locale) },
-    ...(asset.putIn !== null ? [{ label: t("putIn"), text: whole(asset.putIn, locale) }] : []),
+  type Stat = { label: string; text: string; help?: HelpTopic };
+  const stats: Stat[] = [
+    { label: t("value"), text: whole(asset.value, locale), help: "assetValue" },
+    ...(asset.putIn !== null ? [{ label: t("putIn"), text: whole(asset.putIn, locale), help: "assetPutIn" } as Stat] : []),
     ...(asset.gain !== null ? [{ label: t("gain"), text: signed(asset.gain, locale) }] : []),
   ];
   const removeButton = (key: string, label: string, action: () => Promise<unknown>, undo = false) => {
@@ -87,7 +89,10 @@ function Details({ asset }: { asset: Asset }) {
       <dl className="grid auto-cols-fr grid-flow-col gap-2">
         {stats.map((s) => (
           <div key={s.label} className="min-w-0 rounded-xl bg-muted/60 px-3 py-2.5">
-            <dt className="truncate text-[11.5px] text-muted-foreground">{s.label}</dt>
+            <dt className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+              <span className="truncate">{s.label}</span>
+              {s.help ? <HelpTip topic={s.help} /> : null}
+            </dt>
             <dd className="mt-1 truncate text-[1.05rem] leading-none font-semibold tabular-nums">
               <bdi dir="ltr">{s.text}</bdi>
             </dd>

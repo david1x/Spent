@@ -17,8 +17,8 @@ export interface ActivePlan {
   perPayment: number;
   total: number;
   paid: number;
-  /** Future payments: transaction day (for periods) and charge day (for the calendar). */
-  payments: Array<{ day: string; chargeDay: string; number: number }>;
+  /** Future payments: the day each one counts on (for periods) and its charge day (for the calendar). */
+  payments: Array<{ bookDay: string; chargeDay: string; number: number }>;
   endsOn: string;
 }
 
@@ -46,7 +46,7 @@ export function activePlans(rows: InsightRow[]): ActivePlan[] {
     const last = g[g.length - 1];
     const payments = [];
     for (let k = 1; k <= total - paid; k++) {
-      payments.push({ day: addMonths(last.day, k), chargeDay: addMonths(last.chargeDay, k), number: paid + k });
+      payments.push({ bookDay: addMonths(last.bookDay, k), chargeDay: addMonths(last.chargeDay, k), number: paid + k });
     }
     plans.push({
       merchant: last.description,
@@ -142,7 +142,7 @@ export function committedPeriods(
     let installments = 0;
     const planRows: CommittedPeriod["plans"] = [];
     for (const plan of plans) {
-      const due = plan.payments.filter((x) => x.day >= from && x.day <= to);
+      const due = plan.payments.filter((x) => x.bookDay >= from && x.bookDay <= to);
       if (due.length === 0) continue;
       const amount = plan.perPayment * due.length;
       installments += amount;

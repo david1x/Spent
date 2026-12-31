@@ -22,7 +22,7 @@ export function NeedsAttentionCard({ data }: Props) {
 
   if (total === 0) {
     return (
-      <CardShell label={t("toReview")}>
+      <CardShell label={t("toReview")} help="toReview">
         <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
           <CircleCheck className="size-4 text-primary" aria-hidden />
           {t("allCaughtUp")}
@@ -44,7 +44,7 @@ export function NeedsAttentionCard({ data }: Props) {
         : t.rich("reviewSentence1", { a: parts[0] ?? "", strong });
 
   return (
-    <CardShell label={t("toReview")}>
+    <CardShell label={t("toReview")} help="toReview">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
         <span className="font-serif text-[2.375rem] font-medium leading-none tabular-nums">
           {total}

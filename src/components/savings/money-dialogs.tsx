@@ -93,7 +93,7 @@ function FlowForm({ asset, onClose }: { asset: Asset; onClose: () => void }) {
         ))}
       </div>
       <MoneyInput id="flow-amount" big autoFocus label={t("amount")} value={amount} onChange={setAmount} />
-      <Field label={t(direction === "in" ? "from" : "to")} hint={chosen?.isBank ? t("bankHint") : key === OUTSIDE ? t("outsideHint") : undefined}>
+      <Field label={t(direction === "in" ? "from" : "to")} help={direction === "in" ? "flowFrom" : "flowTo"} hint={chosen?.isBank ? t("bankHint") : key === OUTSIDE ? t("outsideHint") : undefined}>
         <Select value={key} onValueChange={(v) => v && setPicked(v)}>
           <SelectTrigger className="w-full data-[size=default]:h-9">
             <SelectValue>{(v: string) => <bdi>{nameOf(v)}</bdi>}</SelectValue>

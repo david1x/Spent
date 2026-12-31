@@ -11,6 +11,7 @@ import type { AccountWithoutBalance, CashAccount, CashEvent } from "@/lib/cash-t
 import { accountTailText } from "@/lib/account-tail";
 import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
+import { HelpTip } from "@/components/ui/help-tip";
 import { useAccess } from "@/components/access-provider";
 import { translateProviderName } from "@/lib/i18n-data";
 import { CardShell, CardSkeleton } from "./card-shell";
@@ -40,7 +41,7 @@ export function CashCard() {
   if (!showAccounts && data.events.length + data.later.length === 0) return null;
 
   return (
-    <CardShell label={showAccounts ? t("labelAccounts") : t("labelCards")}>
+    <CardShell label={showAccounts ? t("labelAccounts") : t("labelCards")} help={showAccounts ? "accounts" : "bills"}>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-8">
         {showAccounts ? (
           <Balance
@@ -56,6 +57,7 @@ export function CashCard() {
           periodEnd={data.periodEnd}
           projected={hasBalance ? data.projected : null}
           projectedAfterLater={hasBalance ? data.projectedAfterLater : null}
+          listOnly={data.cycle !== null}
           wide={!showAccounts}
         />
       </div>
@@ -84,7 +86,12 @@ function Balance({
   const [target, setTarget] = useState<BalanceTarget | null>(null);
   const nameOf = (a: { provider: string; label: string | null }) =>
     a.label?.trim() || translateProviderName(a.provider, a.provider, tBanks);
-  const when = (a: CashAccount) => format.relativeTime(sqliteDate(a.updatedAt), new Date());
+  // The server's clock can run a little ahead of this device's: never say "in 2 minutes".
+  const when = (a: CashAccount) => {
+    const now = new Date();
+    const at = sqliteDate(a.updatedAt);
+    return format.relativeTime(at > now ? now : at, now);
+  };
   // Savings have a page of their own; here they're one line.
   const accounts = all.filter((a) => !a.savings);
   const shown = showAll ? accounts : accounts.slice(0, SHOWN_ACCOUNTS);
@@ -189,6 +196,7 @@ function Timeline({
   periodEnd,
   projected,
   projectedAfterLater,
+  listOnly,
   wide,
 }: {
   events: CashEvent[];
@@ -196,18 +204,24 @@ function Timeline({
   periodEnd: string;
   projected: number | null;
   projectedAfterLater: number | null;
+  /** The headline card above already says what it all comes to. */
+  listOnly: boolean;
   wide: boolean;
 }) {
   const t = useTranslations("home.cash");
   const locale = useLocale() as Locale;
   const [showAll, setShowAll] = useState(false);
+  const [showLater, setShowLater] = useState(false);
   const day = (iso: string) => parseLocalDate(iso).toLocaleDateString(bcpFor(locale), { day: "numeric", month: "short" });
   const shown = showAll ? events : events.slice(0, SHOWN_EVENTS);
   const due = events.reduce((s, e) => s + e.amount, 0);
 
   return (
     <div className={cn("min-w-0", wide && "lg:col-span-2")}>
-      <h4 className="text-[12.5px] font-semibold">{t("untilEnd", { date: day(periodEnd) })}</h4>
+      <h4 className="flex items-center gap-1.5 text-[12.5px] font-semibold">
+        {t("untilEnd", { date: day(periodEnd) })}
+        <HelpTip topic="upcoming" />
+      </h4>
       {events.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">{t("nothingDue")}</p>
       ) : (
@@ -227,6 +241,7 @@ function Timeline({
         </button>
       ) : null}
 
+      {listOnly ? null : (
       <div className="mt-3 border-t border-border pt-3">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
           <span className="text-[13.5px]">
@@ -246,16 +261,26 @@ function Timeline({
           </p>
         ) : null}
       </div>
+      )}
 
-      {later.length > 0 ? (
+      {later.length > 0 && !listOnly ? (
         <div className="mt-4">
           <h4 className="text-[12.5px] font-semibold">{t("earlyNext")}</h4>
           <p className="mt-0.5 text-xs text-muted-foreground">{t("earlyNextHint")}</p>
           <ul className="mt-1.5 divide-y divide-border text-[13px]">
-            {later.map((e, i) => (
+            {(showLater ? later : later.slice(0, SHOWN_EVENTS)).map((e, i) => (
               <EventRow key={`later-${e.date}-${e.label}-${i}`} event={e} day={day(e.date)} />
             ))}
           </ul>
+          {later.length > SHOWN_EVENTS ? (
+            <button
+              type="button"
+              className="mt-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              onClick={() => setShowLater((v) => !v)}
+            >
+              {showLater ? t("showLess") : t("showAll", { count: later.length })}
+            </button>
+          ) : null}
           {projectedAfterLater !== null ? (
             <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 text-[13px]">
               <span className="text-muted-foreground">{t("afterThem")}</span>

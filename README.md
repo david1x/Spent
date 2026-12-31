@@ -186,6 +186,30 @@ Type what your bank shows and Spent corrects the balance, so what you have left 
 <tr>
 <td colspan="3" valign="top">
 
+### 💳 A month that closes on your card bill
+If you know your month by the card bill, let it end on billing day. Every purchase counts in the bill it's charged on, a salary that hasn't arrived yet shows as expected, and Home answers one question: what's left after the next bill? **Card bills** shows what each bill is made of, checks it against what left the bank, and lists installments already on their way. The day you bought is one click away.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
+### ❔ Every number explains itself
+A question mark next to each field says in plain words what it means and what's in it, in English or Hebrew.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
+### 🔔 Notifications on your phone and in Discord
+Hear about a card bill a few days before it leaves the bank, a daily sync that failed, or an unusually large purchase. Each phone or computer is turned on from the device itself, and messages to it are encrypted so only that device can read them. Discord can be told only that something happened, with no amounts and no names.
+
+</td>
+</tr>
+<tr>
+<td colspan="3" valign="top">
+
 ### 🐷 Savings and investments
 Money put aside isn't money spent. Keep a deposit, an emergency fund, a study fund, a pension or a portfolio, with a goal and what it earned. Say once where a standing order goes and Spent links the rest. One number shows everything you have, and how it moved over the year.
 
@@ -361,6 +385,7 @@ Spent has no sign-in by default, because on your own computer there is nothing t
 - Serve it over HTTPS through a reverse proxy (Caddy, Traefik, nginx). The session cookie is marked secure when requests arrive over HTTPS.
 - Set `SPENT_AUTH_REQUIRED=1` (there's a commented line in `docker-compose.yml`) so even a fresh install asks you to create the sign-in before anything else, including setup and restore.
 - Change the password under **Settings → Security → Password**. Forgot it? On the server, `npm run auth:password`, or `docker exec -it spent node scripts/set-password.mjs`, asks for a new one and keeps your data and sharing. It also offers to remove the authenticator app and security keys, for when those stopped working.
+- Phone notifications (**Settings → Notifications**) need that https address. On an iPhone, add Spent to the home screen first and open it from there.
 - Locked out (lost your phone or key and the recovery codes)? On the server: `npm run auth:reset`, or `docker exec spent node scripts/reset-sign-in.mjs`. It turns sign-in off and leaves your data alone.
 
 ### On your phone
@@ -436,6 +461,7 @@ If you only want to remove the always-on service but keep the menubar (so it's t
 | Concern | Defense |
 |---|---|
 | Credentials at rest | AES-256-GCM, encryption key file mode `0600` (server refuses to start otherwise) |
+| Notifications | Off until you connect a device or Discord. Messages to devices are end-to-end encrypted (Web Push); Discord can read what it gets, so amounts can be left out |
 | Network exposure | Bound to `127.0.0.1` only, not reachable from your LAN or the internet |
 | Browser CSRF | Origin / Referer validation on every mutation |
 | Bot detection | Chromium sandbox on by default (`SPENT_DISABLE_CHROMIUM_SANDBOX=1` to opt out) |

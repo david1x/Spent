@@ -25,6 +25,7 @@ export function BankHealthCard({ items }: Props) {
     <div id="bank-health" className="contents">
       <CardShell
         label={t("banks")}
+        help="banks"
         action={<CardAction href="/settings/bank">{t("manage")}</CardAction>}
       >
         {items.length === 0 ? (

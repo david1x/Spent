@@ -2,7 +2,8 @@ import "server-only";
 
 import { getDb } from "../index";
 import type { AppSettings } from "@/lib/types";
-import { periodStartDay } from "@/lib/period";
+import { billingBase, periodStartDay } from "@/lib/period";
+import { BANK_PROVIDERS } from "@/lib/types";
 
 // Global settings live in the `settings` table and apply to every workspace.
 // Currently: ai_provider, ai_ollama_url, ai_ollama_model, plus the encrypted
@@ -76,8 +77,8 @@ export function getAppSettings(workspaceId: number): AppSettings {
     ollamaModel: getGlobalSetting("ai_ollama_model") ?? "llama3.2:3b",
     showBrowser: getWorkspaceSetting(workspaceId, "scraper_show_browser") === "true",
     paydayDay: Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1"),
-    budgetPeriod:
-      getWorkspaceSetting(workspaceId, "budget_period") === "payday" ? "payday" : "calendar",
+    budgetPeriod: getBudgetPeriod(workspaceId),
+    billingDay: getBillingDay(workspaceId),
     monthlyTarget: Number.isFinite(target) && target > 0 ? target : null,
     // On unless turned off: it's what "left" means to most people.
     carryOver: getWorkspaceSetting(workspaceId, "carry_over") !== "false",
@@ -118,11 +119,22 @@ export function updateAppSettings(
       setWorkspaceSetting(workspaceId, "payday_day", String(clamped));
     }
     if (settings.budgetPeriod !== undefined) {
+      const mode = settings.budgetPeriod;
+      if (mode === "billing" && settings.billingDay == null) {
+        const day = getBillingDay(workspaceId);
+        if (day === null) throw new Error("No card bills yet, so pick the billing day");
+        setWorkspaceSetting(workspaceId, "billing_day", String(day));
+      }
       setWorkspaceSetting(
         workspaceId,
         "budget_period",
-        settings.budgetPeriod === "payday" ? "payday" : "calendar"
+        mode === "payday" || mode === "billing" ? mode : "calendar"
       );
+    }
+    if (settings.billingDay != null) {
+      const day = Math.max(1, Math.min(31, Math.round(settings.billingDay)));
+      if (!Number.isFinite(day)) throw new Error("billingDay must be a day of the month");
+      setWorkspaceSetting(workspaceId, "billing_day", String(day));
     }
     if (settings.carryOver !== undefined) {
       setWorkspaceSetting(workspaceId, "carry_over", settings.carryOver ? "true" : "false");
@@ -162,11 +174,51 @@ export function updateAppSettings(
   return getAppSettings(workspaceId);
 }
 
+function getBudgetPeriod(workspaceId: number): AppSettings["budgetPeriod"] {
+  const mode = getWorkspaceSetting(workspaceId, "budget_period");
+  return mode === "payday" || mode === "billing" ? mode : "calendar";
+}
+
 /**
  * Day of month the workspace's budget periods start on: 1 for calendar
- * months, or the payday when budgets run payday to payday.
+ * months, the payday when budgets run payday to payday, or the day after the
+ * card bill.
  */
 export function getPeriodStartDay(workspaceId: number): number {
-  const mode = getWorkspaceSetting(workspaceId, "budget_period") === "payday" ? "payday" : "calendar";
-  return periodStartDay(mode, Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1"));
+  return periodStartDay(
+    getBudgetPeriod(workspaceId),
+    Number(getWorkspaceSetting(workspaceId, "payday_day") ?? "1"),
+    Number(getWorkspaceSetting(workspaceId, "billing_day") ?? "1")
+  );
+}
+
+/** Set when months close on the card bill: the billing base every total counts by (see `billingBase`). */
+export function getBillingBase(workspaceId: number): number | null {
+  if (getBudgetPeriod(workspaceId) !== "billing") return null;
+  return billingBase(Number(getWorkspaceSetting(workspaceId, "billing_day") ?? "1"));
+}
+
+const CARD_PROVIDER_IDS = BANK_PROVIDERS.filter((b) => b.kind === "card").map((b) => `'${b.id}'`).join(", ");
+
+/**
+ * The day the main card is charged: what the user picked, else the day most
+ * of the past year's card money left on. Purchases charged on the day they're made
+ * (debit cards) say nothing about it.
+ */
+export function getBillingDay(workspaceId: number): number | null {
+  const picked = Number(getWorkspaceSetting(workspaceId, "billing_day") ?? "");
+  if (picked >= 1 && picked <= 31) return picked;
+  const row = getDb()
+    .prepare(
+      `SELECT CAST(strftime('%d', processed_date, 'localtime') AS INTEGER) AS day
+       FROM transactions
+       WHERE workspace_id = ? AND provider IN (${CARD_PROVIDER_IDS}) AND status = 'completed'
+         AND date(processed_date, 'localtime') > date(date, 'localtime')
+         AND date(processed_date, 'localtime') >= date('now', 'localtime', '-1 year')
+       GROUP BY day
+       ORDER BY SUM(-charged_amount) DESC, day
+       LIMIT 1`
+    )
+    .get(workspaceId) as { day: number } | undefined;
+  return row?.day ?? null;
 }

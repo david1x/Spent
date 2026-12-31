@@ -27,6 +27,7 @@ import { WorkspaceDangerCard } from "@/components/settings/workspace-controls";
 import { BANK_PROVIDERS } from "@/lib/types";
 import { translateProviderName } from "@/lib/i18n-data";
 import { BackupCard } from "@/components/settings/backup-card";
+import { HelpTip } from "@/components/ui/help-tip";
 
 export default function DataSettingsPage() {
   const t = useTranslations("settings.data");
@@ -327,7 +328,10 @@ function ShowBrowserCard({ initial }: { initial: boolean }) {
     <SettingCard>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="show-browser-toggle">{t("showBrowserLabel")}</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="show-browser-toggle">{t("showBrowserLabel")}</Label>
+            <HelpTip topic="showBrowser" />
+          </div>
           <p className="text-xs text-muted-foreground">
             {t("showBrowserHint")}
           </p>

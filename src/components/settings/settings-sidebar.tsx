@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  Bell,
   SlidersHorizontal,
   Palette,
   Landmark,
@@ -44,6 +45,12 @@ const GROUPS: NavGroup[] = [
         labelKey: "appearance",
         Icon: Palette,
         match: (p) => p.startsWith("/settings/appearance"),
+      },
+      {
+        href: "/settings/notifications",
+        labelKey: "notifications",
+        Icon: Bell,
+        match: (p) => p.startsWith("/settings/notifications"),
       },
     ],
   },

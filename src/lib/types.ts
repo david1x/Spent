@@ -407,8 +407,8 @@ export interface DashboardSummary {
   budgetedSpent: number;
   overallPercentSpent: number;
   timeElapsedPercent: number;
-  daysUntilPayday: number;
-  paydayDay: number;
+  /** Null when no salary was seen and no payday is set. */
+  daysUntilPayday: number | null;
   todayLabel: string;
   monthLabel: string;
   pacePhrase: string;
@@ -439,7 +439,8 @@ export interface HomeThisMonth {
   spent: number;
   budget: number;
   pacePhrase: string;
-  daysUntilPayday: number;
+  /** Null when no salary was seen and no payday is set. */
+  daysUntilPayday: number | null;
   timeElapsedPercent: number;
   monthLabel: string;
   /** First day of the current period, YYYY-MM-DD. */
@@ -457,6 +458,8 @@ export interface HomeThisMonth {
   lastPeriodSameDays: number | null;
   /** First day of last period, YYYY-MM-DD. */
   lastPeriodStart: string;
+  /** How many days of last period that covers: `dayOfPeriod`, or fewer when it was shorter. */
+  lastPeriodDays: number;
 }
 
 export interface HomeCashFlow {
@@ -656,8 +659,13 @@ export interface AppSettings {
   ollamaModel: string;
   showBrowser: boolean;
   paydayDay: number;
-  /** "payday": budget periods run from payday to the day before the next one. */
-  budgetPeriod: "calendar" | "payday";
+  /**
+   * "payday": budget periods run from payday to the day before the next one.
+   * "billing": they close on the day the credit card is charged.
+   */
+  budgetPeriod: "calendar" | "payday" | "billing";
+  /** Day of month the main card is charged: picked, or read from past bills. Null without a card. */
+  billingDay: number | null;
   monthlyTarget: number | null;
   /** Home's "left" includes what earlier periods left behind. */
   carryOver: boolean;

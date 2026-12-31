@@ -17,6 +17,7 @@ import type {
   CategoryViewMode,
   CategoryWithData,
 } from "@/lib/types";
+import { HelpTip } from "@/components/ui/help-tip";
 
 type Filter = "all" | "needs-action" | BudgetStatus;
 type Sort =
@@ -154,7 +155,10 @@ export function CategoryGrid({
     const hasUncategorized = periodTotal > 0;
     return (
       <div className="space-y-5">
-        <h2 className="font-serif text-2xl">{t("budgetsHeading")}</h2>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {t("budgetsHeading")}
+            <HelpTip topic="categoryBudgets" />
+          </h2>
         <div className="rounded-3xl border border-border bg-card p-10 md:p-14">
           <div className="mx-auto max-w-md text-center">
             <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -199,7 +203,10 @@ export function CategoryGrid({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h2 className="font-serif text-2xl">{t("budgetsHeading")}</h2>
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {t("budgetsHeading")}
+            <HelpTip topic="categoryBudgets" />
+          </h2>
           <div className="flex flex-wrap gap-1.5">
             {filterLabels.map((f) => {
               const active = filter === f.id;

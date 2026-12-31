@@ -18,6 +18,7 @@ import { normalizeCurrency } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { TransactionWithCategory } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 /** Matches the server's limits (src/server/db/queries/transactions.ts). */
 const NAME_MAX = 120;
@@ -137,7 +138,10 @@ function TextForm({
 
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between gap-2">
-          <Label htmlFor="txn-name">{t("renameNameLabel")}</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="txn-name">{t("renameNameLabel")}</Label>
+            <HelpTip topic="txnDescription" />
+          </div>
           {name !== "" ? (
             <button
               type="button"
@@ -160,7 +164,10 @@ function TextForm({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="txn-note">{t("renameNoteLabel")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="txn-note">{t("renameNoteLabel")}</Label>
+          <HelpTip topic="txnNote" />
+        </div>
         <textarea
           id="txn-note"
           value={note}
@@ -187,7 +194,10 @@ function TextForm({
       {foreign ? (
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor="txn-amount">{t("amountLabel")}</Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor="txn-amount">{t("amountLabel")}</Label>
+              <HelpTip topic="txnAmount" />
+            </div>
             {txn.chargedByUser && !backToAuto ? (
               <button
                 type="button"

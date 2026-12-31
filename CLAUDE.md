@@ -57,6 +57,12 @@ Key priorities (in order):
 - `src/server/insights/assets.ts` + `src/server/db/queries/assets.ts` - savings and investments: a manual account with a `purpose`. A deposit is a transfer pair, never spending; what an account is worth comes from `src/server/lib/asset-value.ts` (last value typed in, plus money moved since)
 - `src/server/lib/asset-links.ts` - links bank rows to savings by rule (`asset_rules`), and guesses which payments look like savings
 - `src/server/auth/` - optional sign-in: `index.ts` (accounts, sessions, second step), `webauthn.ts` (checks security keys, no library), `security-keys.ts` (their table)
+- `src/lib/period.ts` + `src/server/db/book-day.ts` - which day a row counts on. `budget_period` is `calendar`, `payday` or `billing`; in `billing` a card purchase counts inside the bill it's charged on. Totals and insights use the book day (`spend_rows`), `spend_rows_made` always uses the day of purchase
+- `src/server/insights/bills.ts` + `src/components/bills/` - the card bills page (`/bills`)
+- `src/server/insights/cash.ts` - what's left. `cycle` is the headline when months close on the bill: carried in + income (in and expected) - bank payments - savings - card bills
+- `src/components/ui/help-tip.tsx` - the question mark next to a field (`HelpTip`, `FieldLabel`), texts under `help` in the message files. Give every new number or field one
+- `src/server/notify/` - notifications: `events.ts` (what is announced, once each, through `claim`), `send.ts` (every device and Discord, with retries), `web-push.ts` (encryption by RFC 8291, no library), `daily.ts` (the timer, started in `src/instrumentation.ts`), `text.ts` (language from the settings, there is no page open). Texts under `notices`; each also has a `brief` with no amounts or names for Discord
+- `public/sw.js` + `src/lib/push.ts` - the browser side of notifications. The worker only shows them, it caches nothing
 - `src/server/insights/patterns.ts` + `holidays.ts` - seasonal and forward-looking insights; one-time expenses never count as normal
 - `src/lib/toast.ts` - use this instead of importing `toast` from sonner (countdown bar, length from settings)
 - `src/lib/category-dictionary.ts` + `src/components/category-labels.tsx` - category names per language; never render `category.name` directly
@@ -102,6 +108,9 @@ To reset state: delete `data/spent.db*` and `data/.encryption-key`.
 
 ## Known quirks
 
+- Card refunds are rows of kind `expense` with a positive amount. Spending is `SUM(-charged_amount)` over that kind, never `ABS()` per row, or a refund counts as more spending.
+- Never send a real notification from a test: replace `fetch` for the push service and Discord.
+- A viewer (read-only sign-in) can open only the pages and routes listed in `src/proxy.ts`. Add new ones there.
 - The `israeli-bank-scrapers` library uses Puppeteer with hardcoded Asia/Jerusalem timezone.
 - Some banks (Yahav) only support 6 months of history.
 - Most banks except OneZero do NOT support 2FA - users must disable it on the bank side.

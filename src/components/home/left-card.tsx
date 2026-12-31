@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n/routing";
 import { useAccess } from "@/components/access-provider";
 import { ManualAccountDialog } from "@/components/manual/manual-account-dialog";
 import { Button } from "@/components/ui/button";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getCash, updateSettings } from "@/lib/api";
@@ -29,6 +30,9 @@ type Shows = "left" | "bank";
 const SHOWS_KEY = "spent.home.leftShows";
 const parseShows = (raw: string): Shows => (raw === "bank" ? "bank" : "left");
 
+/** With only a few days left, "so much a day" is a big number that means little. */
+const MIN_DAYS_FOR_PACE = 4;
+
 const minus = (n: number) => (n < 0 ? "−" : "");
 
 /**
@@ -40,7 +44,7 @@ export function LeftCard() {
   const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: getCash });
   if (isLoading) return <CardSkeleton label={t("label")} height={150} />;
   if (!data) return null;
-  return data.left ? <Left data={data} left={data.left} /> : <Setup data={data} />;
+  return data.left ? <Left data={data} left={data.left} /> : <BalanceSetup data={data} />;
 }
 
 function useAccountName() {
@@ -65,29 +69,37 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
     1,
     Math.round((parseLocalDate(data.periodEnd).getTime() - parseLocalDate(data.today).getTime()) / 86_400_000) + 1
   );
+  // Rent and other bills still to come are spoken for, including those landing right after the period.
+  const billsDue = -[...data.events, ...data.later]
+    .filter((e) => e.kind === "bill" || e.kind === "saving")
+    .reduce((s, e) => s + e.amount, 0);
+  const perDay = days >= MIN_DAYS_FOR_PACE ? (left.left - billsDue) / days : 0;
   const shows = useStored<Shows>(SHOWS_KEY, parseShows, "left");
   // The two only differ while card purchases wait to be charged.
   const canSwitch = left.carryOver && left.cardsDue >= 1;
   const asBank = canSwitch && shows === "bank";
   const main = asBank ? data.available : left.left;
   const end = parseLocalDate(data.periodEnd).toLocaleDateString(bcpFor(locale), { day: "numeric", month: "short" });
-  const steps = [
-    ...(left.carryOver ? [{ key: "carriedIn", label: t("carriedIn"), amount: left.carriedIn, first: true }] : []),
-    { key: "income", label: t("income"), amount: left.income, first: !left.carryOver },
-    { key: "spent", label: t("spent"), amount: -left.spent },
+  const steps: { key: string; help: HelpTopic; label: string; amount: number; first?: boolean }[] = [
+    ...(left.carryOver ? [{ key: "carriedIn", help: "carriedIn" as const, label: t("carriedIn"), amount: left.carriedIn, first: true }] : []),
+    { key: "income", help: "income", label: t("income"), amount: left.income, first: !left.carryOver },
+    { key: "spent", help: "spent", label: t("spent"), amount: -left.spent },
     ...(Math.abs(left.saved) >= 1
-      ? [{ key: "saved", label: t(left.saved > 0 ? "saved" : "unsaved"), amount: -left.saved, hint: t("savedHint") }]
+      ? [{ key: "saved", help: "saved" as const, label: t(left.saved > 0 ? "saved" : "unsaved"), amount: -left.saved }]
       : []),
     ...(left.carryOver && Math.abs(left.other) >= 1
-      ? [{ key: "other", label: t("other"), amount: left.other, hint: t("otherHint") }]
+      ? [{ key: "other", help: "other" as const, label: t("other"), amount: left.other }]
       : []),
-    ...(asBank ? [{ key: "cardsWaiting", label: t("cardsWaiting"), amount: left.cardsDue, hint: t("cardsWaitingHint") }] : []),
+    ...(asBank ? [{ key: "cardsWaiting", help: "cardsWaiting" as const, label: t("cardsWaiting"), amount: left.cardsDue }] : []),
   ];
 
   return (
     <CardShell
       label={t("label")}
+      help={left.carryOver ? "left" : "leftThisPeriod"}
       action={
+        <div className="flex items-center gap-2">
+        <HelpTip topic="carryOver" />
         <label className={cn("flex items-center gap-2", !readOnly && "cursor-pointer")}>
           <span className="hidden sm:inline">{t("carryOver")}</span>
           <span className="sm:hidden">{t("carryOverShort")}</span>
@@ -99,6 +111,7 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
             onCheckedChange={(v) => toggle.mutate(v)}
           />
         </label>
+        </div>
       }
     >
       <div className="grid items-end gap-x-10 gap-y-5 lg:grid-cols-[auto_minmax(0,1fr)]">
@@ -125,8 +138,8 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
           <p className="mt-2.5 text-[13px] text-muted-foreground tabular-nums">
             {asBank
               ? t("bankNow")
-              : left.left > 0
-              ? t("perDay", { amount: formatWhole(left.left / days, locale), date: end })
+              : perDay >= 1
+              ? t(billsDue >= 1 ? "perDayAfterBills" : "perDay", { amount: formatWhole(perDay, locale), date: end })
               : left.carryOver
                 ? t("real")
                 : t("thisPeriodOnly")}
@@ -135,8 +148,11 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
 
         <dl className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-stretch lg:justify-end">
           {steps.map((s) => (
-            <div key={s.key} title={s.hint} className="min-w-0 rounded-xl bg-muted/60 px-3.5 py-2.5 sm:min-w-28">
-              <dt className="truncate text-[11.5px] text-muted-foreground">{s.label}</dt>
+            <div key={s.key} className="min-w-0 rounded-xl bg-muted/60 px-3.5 py-2.5 sm:min-w-28">
+              <dt className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+                <span className="truncate">{s.label}</span>
+                <HelpTip topic={s.help} />
+              </dt>
               <dd className="mt-1 text-[1.05rem] font-semibold leading-none tabular-nums">
                 <bdi dir="ltr">
                   {s.first ? minus(s.amount) : s.amount < 0 ? "− " : "+ "}
@@ -148,12 +164,13 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
         </dl>
       </div>
 
-      {left.carryOver ? <Notes data={data} cardsDue={left.cardsDue} asBank={asBank} /> : null}
+      {left.carryOver ? <BalanceNotes data={data} cardsDue={left.cardsDue} asBank={asBank} /> : null}
     </CardShell>
   );
 }
 
-function Notes({ data, cardsDue, asBank }: { data: CashStatus; cardsDue: number; asBank: boolean }) {
+/** Under the headline: which balances are old or missing, and a way to line them up with the bank. */
+export function BalanceNotes({ data, cardsDue, asBank }: { data: CashStatus; cardsDue: number; asBank: boolean }) {
   const t = useTranslations("home.left");
   const locale = useLocale() as Locale;
   const format = useFormatter();
@@ -214,7 +231,7 @@ function Notes({ data, cardsDue, asBank }: { data: CashStatus; cardsDue: number;
   );
 }
 
-function Setup({ data }: { data: CashStatus }) {
+export function BalanceSetup({ data }: { data: CashStatus }) {
   const t = useTranslations("home.left");
   const nameOf = useAccountName();
   const { readOnly } = useAccess();

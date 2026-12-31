@@ -60,7 +60,8 @@ export function largeCharges(
   rows: InsightRow[],
   keys: Map<string, string>,
   today: string,
-  isFixed: (r: InsightRow) => boolean
+  isFixed: (r: InsightRow) => boolean,
+  limit = 3
 ): LargeCharge[] {
   const since = addDays(today, -30);
   const yearAgo = addDays(today, -365);
@@ -84,7 +85,7 @@ export function largeCharges(
     const bigNew = firstTime && -r.amount >= Math.max(300, quantile(amounts, 0.9));
     if (big || bigNew) out.push({ row: r, threshold: Math.round(threshold), firstTime });
   }
-  return out.sort((a, b) => a.row.amount - b.row.amount).slice(0, 3);
+  return out.sort((a, b) => a.row.amount - b.row.amount).slice(0, limit);
 }
 
 /** Person-to-person and own-account movements, never refunds. */

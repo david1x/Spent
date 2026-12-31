@@ -45,6 +45,7 @@ import type { Category, CategoryWithData } from "@/lib/types";
 import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 const NONE_VALUE = "__none__";
 const DESCRIPTION_MAX = 500;
@@ -360,12 +361,12 @@ function BudgetSection({
       <div className="mt-3 rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1">
-            <Label
-              htmlFor={`mode-${category.id}`}
-              className="text-sm font-medium"
-            >
-              {isBudgeted ? t("budgeted") : t("trackingOnly")}
-            </Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor={`mode-${category.id}`} className="text-sm font-medium">
+                {isBudgeted ? t("budgeted") : t("trackingOnly")}
+              </Label>
+              <HelpTip topic="budgetOrTracking" />
+            </div>
             <p className="text-xs text-muted-foreground">
               {isBudgeted
                 ? t("budgetedHint")
@@ -383,7 +384,10 @@ function BudgetSection({
 
         {isBudgeted ? (
           <div className="mt-4 space-y-1.5">
-            <Label htmlFor={`budget-${category.id}`}>{t("monthlyBudget")}</Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor={`budget-${category.id}`}>{t("monthlyBudget")}</Label>
+              <HelpTip topic="budgetAmount" />
+            </div>
             <InputGroup prefix="₪">
               <Input
                 id={`budget-${category.id}`}
@@ -510,12 +514,12 @@ function CountingSection({ category }: { category: Category }) {
       <div className="mt-3 rounded-xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1">
-            <Label
-              htmlFor={`counts-${category.id}`}
-              className="text-sm font-medium"
-            >
-              {t("countLabel")}
-            </Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor={`counts-${category.id}`} className="text-sm font-medium">
+                {t("countLabel")}
+              </Label>
+              <HelpTip topic="countsInTotals" />
+            </div>
             <p className="text-xs text-muted-foreground">
               {category.countsInSpending
                 ? t("countOn")
@@ -574,7 +578,10 @@ function GroupSection({
         {t("group")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4 space-y-2">
-        <Label>{t("parentGroup")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label>{t("parentGroup")}</Label>
+          <HelpTip topic="parentGroup" />
+        </div>
         <Select
           value={current}
           onValueChange={(v) => {
@@ -640,7 +647,10 @@ function DescriptionSection({ category }: { category: Category }) {
         {t("aiHint")}
       </div>
       <div className="mt-3 rounded-xl border border-border bg-card p-4 space-y-2">
-        <Label htmlFor={`desc-${category.id}`}>{t("descriptionLabel")}</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor={`desc-${category.id}`}>{t("descriptionLabel")}</Label>
+          <HelpTip topic="categoryDescription" />
+        </div>
         <textarea
           id={`desc-${category.id}`}
           value={value}

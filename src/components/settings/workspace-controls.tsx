@@ -44,7 +44,7 @@ export function WorkspaceNameCard() {
   const { active } = useActiveWorkspace();
   if (!active) {
     return (
-      <SettingCard title={t("nameTitle")}>
+      <SettingCard title={t("nameTitle")} help="workspaceName">
         <div className="text-sm text-muted-foreground">{tCommon("loading")}</div>
       </SettingCard>
     );
@@ -72,7 +72,7 @@ function WorkspaceNameCardInner({ workspace }: { workspace: Workspace }) {
   const dirty = name.trim() !== workspace.name && name.trim().length > 0;
 
   return (
-    <SettingCard title={t("nameTitle")} description={t("nameDescription")}>
+    <SettingCard title={t("nameTitle")} help="workspaceName" description={t("nameDescription")}>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex-1 min-w-[220px] space-y-1.5">
           <Label htmlFor="workspace-rename">{t("nameLabel")}</Label>

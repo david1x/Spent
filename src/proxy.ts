@@ -24,6 +24,8 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Reachable without a session: the sign-in page, invite links and what they call. */
 const PUBLIC_PATHS = new Set([
   "/login",
+  // The notification worker: only code, and a browser refreshes it with no one signed in.
+  "/sw.js",
   "/api/health",
   "/api/auth/status",
   "/api/auth/login",
@@ -38,6 +40,7 @@ const PUBLIC_PREFIXES = ["/invite/", "/api/invites/"];
 
 const VIEWER_PAGES: RegExp[] = [
   /^\/$/,
+  /^\/bills(\/|$)/,
   /^\/budget(\/|$)/,
   /^\/insights(\/|$)/,
   /^\/savings(\/|$)/,
@@ -48,6 +51,7 @@ const VIEWER_PAGES: RegExp[] = [
 const VIEWER_READS: RegExp[] = [
   /^\/api\/activity$/,
   /^\/api\/assets$/,
+  /^\/api\/bills$/,
   /^\/api\/budgets$/,
   /^\/api\/cash$/,
   /^\/api\/cards\/moved-in$/,

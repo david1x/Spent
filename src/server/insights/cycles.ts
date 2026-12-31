@@ -36,9 +36,9 @@ function span(p: Period): PeriodSpan {
   return { from: toISODay(p.start), to: toISODay(p.end) };
 }
 
-/** Counted money out (positive), completed rows, as Home totals it. */
+/** Counted spending, completed rows, as Home totals it. A card refund is one of them, with a plus, and lowers the sum. */
 function isSpend(r: InsightRow): boolean {
-  return r.counted && r.amount < 0 && r.status === "completed";
+  return r.counted && r.kind === "expense" && r.status === "completed";
 }
 
 /** Spending that says something about the user's habits: without what they marked one-time. */
@@ -58,7 +58,7 @@ export function pastPeriods(ctx: CycleContext, count = LOOKBACK): PeriodSpan[] {
 }
 
 function inSpan(r: InsightRow, s: PeriodSpan): boolean {
-  return r.day >= s.from && r.day <= s.to;
+  return r.bookDay >= s.from && r.bookDay <= s.to;
 }
 
 export function computeForecast(
@@ -73,7 +73,7 @@ export function computeForecast(
   const day = Math.min(length, daysBetween(cur.from, ctx.today) + 1);
   const past = pastPeriods(ctx);
 
-  const spent = sum(rows.filter((r) => isSpend(r) && r.day >= cur.from && r.day <= ctx.today), (r) => -r.amount);
+  const spent = sum(rows.filter((r) => isSpend(r) && r.bookDay >= cur.from && r.bookDay <= ctx.today), (r) => -r.amount);
 
   // Fixed charges still due this period.
   let fixedRemaining = 0;
@@ -82,7 +82,7 @@ export function computeForecast(
     fixedRemaining += projectSeries(s, cur.to).filter((d) => d > ctx.today).length * s.typical;
   }
   for (const plan of plans) {
-    fixedRemaining += plan.payments.filter((p) => p.day > ctx.today && p.day <= cur.to).length * plan.perPayment;
+    fixedRemaining += plan.payments.filter((p) => p.bookDay > ctx.today && p.bookDay <= cur.to).length * plan.perPayment;
   }
 
   // Variable spending in the rest of each past period, from the same day on.
@@ -94,7 +94,7 @@ export function computeForecast(
     let after = 0;
     for (const r of variable) {
       if (!inSpan(r, p)) continue;
-      if (daysBetween(p.from, r.day) + 1 <= day) {
+      if (daysBetween(p.from, r.bookDay) + 1 <= day) {
         if (-r.amount < ONE_OFF) before -= r.amount;
       } else after -= r.amount;
     }
@@ -102,12 +102,12 @@ export function computeForecast(
     soFarPast.push(before);
   }
   const variableSoFar = sum(
-    variable.filter((r) => r.day >= cur.from && r.day <= ctx.today),
+    variable.filter((r) => r.bookDay >= cur.from && r.bookDay <= ctx.today),
     (r) => -r.amount
   );
   // One-off big charges say little about the rest of the period.
   const paceSoFar = sum(
-    variable.filter((r) => r.day >= cur.from && r.day <= ctx.today && -r.amount < ONE_OFF),
+    variable.filter((r) => r.bookDay >= cur.from && r.bookDay <= ctx.today && -r.amount < ONE_OFF),
     (r) => -r.amount
   );
 
@@ -115,7 +115,7 @@ export function computeForecast(
   const usualTotals = past.map((p) => sum(rows.filter((r) => isUsual(r) && inSpan(r, p)), (r) => -r.amount));
   const typical = usualTotals.length >= 2 ? round(median(usualTotals)) : null;
   const oneTime = sum(
-    rows.filter((r) => isSpend(r) && r.oneTime && r.day >= cur.from && r.day <= ctx.today),
+    rows.filter((r) => isSpend(r) && r.oneTime && r.bookDay >= cur.from && r.bookDay <= ctx.today),
     (r) => -r.amount
   );
 
@@ -181,7 +181,7 @@ function categoryTotals(rows: InsightRow[], s: PeriodSpan, uptoDay?: number, onl
   const totals = new Map<number, number>();
   for (const r of rows) {
     if (!isSpend(r) || r.categoryId === null || !inSpan(r, s)) continue;
-    if (uptoDay !== undefined && daysBetween(s.from, r.day) + 1 > uptoDay) continue;
+    if (uptoDay !== undefined && daysBetween(s.from, r.bookDay) + 1 > uptoDay) continue;
     if (only && !only(r)) continue;
     totals.set(r.categoryId, (totals.get(r.categoryId) ?? 0) - r.amount);
   }
@@ -196,7 +196,7 @@ export function computeRecap(rows: InsightRow[], ctx: CycleContext, catalog: Cat
   const spendRows = rows.filter((r) => isSpend(r) && inSpan(r, last));
   const spent = sum(spendRows, (r) => -r.amount);
   const income = sum(
-    rows.filter((r) => r.counted && r.amount > 0 && r.status === "completed" && inSpan(r, last)),
+    rows.filter((r) => r.counted && r.kind === "income" && r.status === "completed" && inSpan(r, last)),
     (r) => r.amount
   );
   const priorTotals = before.map((p) => sum(rows.filter((r) => isUsual(r) && inSpan(r, p)), (r) => -r.amount));
@@ -218,7 +218,7 @@ export function computeRecap(rows: InsightRow[], ctx: CycleContext, catalog: Cat
   }
 
   const biggest = spendRows
-    .filter((r) => !r.isInstallment)
+    .filter((r) => !r.isInstallment && r.amount < 0)
     .sort((a, b) => a.amount - b.amount)[0];
   return {
     periodStart: last.from,
@@ -297,7 +297,7 @@ export function budgetPace(rows: InsightRow[], ctx: CycleContext, catalog: Categ
     const margin = auto ? 1.25 : 1.1;
     const ids = withChildren(id, catalog);
     // A one-time expense is in the budget's own numbers, but no reason to warn.
-    const spentRows = rows.filter((r) => isUsual(r) && r.categoryId !== null && ids.has(r.categoryId) && r.day >= cur.from && r.day <= ctx.today);
+    const spentRows = rows.filter((r) => isUsual(r) && r.categoryId !== null && ids.has(r.categoryId) && r.bookDay >= cur.from && r.bookDay <= ctx.today);
     // Fixed charges and one-offs count once; only everyday spending is
     // extrapolated to the end of the period.
     const once = (r: InsightRow) => ctx.isFixed(r) || -r.amount >= ONE_OFF;

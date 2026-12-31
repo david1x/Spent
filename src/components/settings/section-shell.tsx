@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 interface SectionShellProps {
   title: string;
@@ -26,12 +27,15 @@ export function SectionShell({
 
 interface SettingCardProps {
   title?: string;
+  /** Explains the card, from a question mark next to its title. */
+  help?: HelpTopic;
   description?: string;
   children: ReactNode;
 }
 
 export function SettingCard({
   title,
+  help,
   description,
   children,
 }: SettingCardProps) {
@@ -39,7 +43,12 @@ export function SettingCard({
     <div className="rounded-2xl border border-border bg-card p-6">
       {(title || description) && (
         <div className="mb-4">
-          {title && <h3 className="font-medium">{title}</h3>}
+          {title && (
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-medium">{title}</h3>
+              {help && <HelpTip topic={help} />}
+            </div>
+          )}
           {description && (
             <p className="mt-1 text-sm text-muted-foreground">{description}</p>
           )}

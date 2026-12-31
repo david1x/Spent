@@ -1,7 +1,6 @@
 import "server-only";
 
 import { getDb } from "../index";
-import { toLocalISODate } from "../../lib/date-utils";
 import { periodContaining, periodRange, parseISODay, shiftPeriod } from "@/lib/period";
 import { countedSql } from "./counted";
 import { getPeriodStartDay } from "./settings";
@@ -182,7 +181,7 @@ interface AutoSpend {
 
 /**
  * Auto-budget default: average monthly spend across the last N completed
- * calendar months (excluding the current month). Divides by months *available*,
+ * budget periods (excluding the current one). Divides by months *available*,
  * so a fresh DB with one month of history returns that month's spend, not
  * one-third of it.
  */
@@ -190,16 +189,10 @@ export function getAutoBudgetAverage(
   workspaceId: number,
   monthsBack: number = 3
 ): AutoSpend[] {
-  const now = new Date();
+  const startDay = getPeriodStartDay(workspaceId);
+  const current = periodContaining(new Date(), startDay);
   const periods: { from: string; to: string }[] = [];
-  for (let i = 1; i <= monthsBack; i++) {
-    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
-    periods.push({
-      from: toLocalISODate(start),
-      to: toLocalISODate(end),
-    });
-  }
+  for (let i = 1; i <= monthsBack; i++) periods.push(periodRange(shiftPeriod(current, -i, startDay)));
 
   const db = getDb();
   const totals = new Map<number, number>();
@@ -208,7 +201,7 @@ export function getAutoBudgetAverage(
   for (const { from, to } of periods) {
     const rows = db
       .prepare(
-        `SELECT category_id as categoryId, SUM(ABS(charged_amount)) as amount
+        `SELECT category_id as categoryId, SUM(-charged_amount) as amount
          FROM spend_rows
          WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND category_id IS NOT NULL
            AND kind = 'expense' AND one_time = 0 AND ${countedSql()}

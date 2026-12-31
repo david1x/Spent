@@ -78,6 +78,7 @@ import type { Category, TransactionWithCategory } from "@/lib/types";
 import type { CategoryChildBreakdown } from "@/lib/api";
 import { TransactionRowList, useTransactionRowActions } from "./transactions-table";
 import { transactionName } from "@/lib/transaction-name";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   "shopping-basket": ShoppingBasket,
@@ -341,7 +342,7 @@ function DetailContent({ data, onLeave }: { data: CategoryDetail; onLeave: () =>
 
         <div className="grid grid-cols-2 gap-3">
           <Card>
-            <CardLabel>{t("vsLast")}</CardLabel>
+            <CardLabel help="budgetVsLast">{t("vsLast")}</CardLabel>
             <div className="mt-1 font-serif text-2xl tabular-nums">
               {data.prevSpent > 0
                 ? (
@@ -370,7 +371,7 @@ function DetailContent({ data, onLeave }: { data: CategoryDetail; onLeave: () =>
           </Card>
 
           <Card>
-            <CardLabel>{t("avg")}</CardLabel>
+            <CardLabel help="budgetAvg">{t("avg")}</CardLabel>
             <div className="mt-1 font-serif text-2xl tabular-nums">
               {money(data.avgPerTransaction)}
             </div>
@@ -381,7 +382,7 @@ function DetailContent({ data, onLeave }: { data: CategoryDetail; onLeave: () =>
         </div>
 
         <Card>
-          <CardLabel>{t("daily")}</CardLabel>
+          <CardLabel help="budgetDaily">{t("daily")}</CardLabel>
           <div className="mt-2 h-32">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -703,10 +704,11 @@ function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl border border-border bg-card p-4">{children}</div>;
 }
 
-function CardLabel({ children }: { children: React.ReactNode }) {
+function CardLabel({ help, children }: { help: HelpTopic; children: React.ReactNode }) {
   return (
-    <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
       {children}
+      <HelpTip topic={help} />
     </div>
   );
 }

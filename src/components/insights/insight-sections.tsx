@@ -44,6 +44,7 @@ import { INCOME_INK } from "@/components/transactions/summary-strip";
 import { bcpFor, parseLocalDate } from "@/components/home/home-format";
 import { cn } from "@/lib/utils";
 import { cadenceLabel, day, isolate, money } from "./insight-format";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 const pill = "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap";
 const PILL_TONE = {
@@ -63,7 +64,7 @@ export function UpcomingCard({ items }: { items: UpcomingCharge[] }) {
   const outgoing = items.filter((i) => i.kind !== "income" && i.kind !== "card_bill").reduce((s, i) => s + i.amount, 0);
 
   return (
-    <CardShell label={t("upcoming.label")} action={items.length > 0 ? t("upcoming.total", { amount: money(outgoing, locale) }) : undefined}>
+    <CardShell label={t("upcoming.label")} help="upcomingDays" action={items.length > 0 ? t("upcoming.total", { amount: money(outgoing, locale) }) : undefined}>
       {items.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("upcoming.empty")}</p>
       ) : (
@@ -253,6 +254,7 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
   return (
     <CardShell
       label={t("recurring.label")}
+      help="recurring"
       action={series.length > 0 ? t("recurring.yearly", { amount: money(yearlyOut, locale) }) : undefined}
     >
       {series.length === 0 ? (
@@ -385,11 +387,11 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
   const diff = recap.typical !== null && recap.typical > 0 ? recap.spent / recap.typical - 1 : null;
 
   return (
-    <CardShell label={t("recap.label", { from: day(recap.periodStart, locale), to: day(recap.periodEnd, locale) })}>
+    <CardShell label={t("recap.label", { from: day(recap.periodStart, locale), to: day(recap.periodEnd, locale) })} help="recap">
       <div className="grid grid-cols-3 gap-3">
         <Stat label={t("recap.spent")} value={money(recap.spent, locale)} sub={diff !== null ? t("recap.vsTypical", { pct: `${diff >= 0 ? "+" : "−"}${Math.abs(Math.round(diff * 100))}%` }) : undefined} />
         <Stat label={t("recap.income")} value={money(recap.income, locale)} />
-        <Stat label={t("recap.net")} value={`${recap.net < 0 ? "−" : "+"}${money(Math.abs(recap.net), locale)}`} />
+        <Stat label={t("recap.net")} help="recapNet" value={`${recap.net < 0 ? "−" : "+"}${money(Math.abs(recap.net), locale)}`} />
       </div>
       {recap.drivers.length > 0 ? (
         <>
@@ -426,10 +428,13 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Stat({ label, help, value, sub }: { label: string; help?: HelpTopic; value: string; sub?: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[12px] text-muted-foreground">{label}</div>
+      <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        {label}
+        {help ? <HelpTip topic={help} /> : null}
+      </div>
       <div className="mt-0.5 truncate text-[1.125rem] font-semibold tracking-tight tabular-nums">
         <bdi>{value}</bdi>
       </div>
@@ -443,7 +448,7 @@ export function FeesCard({ fees }: { fees: FeesSummary }) {
   const t = useTranslations("insights");
   const locale = useLocale() as Locale;
   return (
-    <CardShell label={t("fees.label")}>
+    <CardShell label={t("fees.label")} help="fees">
       <div className="text-[1.5rem] leading-none font-semibold tracking-tight tabular-nums">
         <bdi>{money(fees.total12m, locale)}</bdi>
       </div>
@@ -486,7 +491,7 @@ export function IncomeCard({ income }: { income: IncomeInfo }) {
   const locale = useLocale() as Locale;
   const tone = income.status === "received" ? PILL_TONE.green : income.status === "late" ? PILL_TONE.amber : PILL_TONE.neutral;
   return (
-    <CardShell label={t("income.label")}>
+    <CardShell label={t("income.label")} help="mainIncome">
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0 truncate text-[13px] font-medium">
           <bdi>{income.merchant}</bdi>
@@ -497,6 +502,7 @@ export function IncomeCard({ income }: { income: IncomeInfo }) {
         <Stat label={t("income.last")} value={money(income.last, locale)} sub={day(income.lastDate, locale)} />
         <Stat
           label={t("income.typical")}
+          help="typicalIncome"
           value={money(income.typical, locale)}
           sub={income.change !== null ? t("income.change", { pct: `${income.change > 0 ? "+" : "−"}${Math.round(Math.abs(income.change) * 100)}%` }) : undefined}
         />
@@ -528,7 +534,7 @@ export function BudgetSuggestionsCard({ items }: { items: BudgetSuggestion[] }) 
   });
 
   return (
-    <CardShell label={t("budgets.label")}>
+    <CardShell label={t("budgets.label")} help="budgetIdeas">
       <p className="text-[12.5px] text-muted-foreground">{t("budgets.explain")}</p>
       <ul className="mt-3 divide-y divide-border text-[13px]">
         {items.map((s) => (
@@ -565,7 +571,7 @@ export function MergeCard({ items }: { items: MerchantMergeSuggestion[] }) {
     onError: () => toast.error(t("toast.failed")),
   });
   return (
-    <CardShell label={t("merge.label")}>
+    <CardShell label={t("merge.label")} help="merge">
       <p className="text-[12.5px] text-muted-foreground">{t("merge.explain")}</p>
       <ul className="mt-3 space-y-2">
         {items.map((s) => (

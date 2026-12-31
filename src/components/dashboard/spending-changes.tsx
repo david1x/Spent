@@ -12,6 +12,7 @@ import { formatRangeLabel, parseISODay } from "@/lib/period";
 import { BudgetDetailSheet } from "./budget-detail-sheet";
 import { UNCATEGORIZED_ID, type CategoryChanges } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 const MAX_ROWS = 6;
 /** Changes smaller than this share of the larger side read as "about the same". */
@@ -81,7 +82,10 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
   return (
     <section className="flex flex-col rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
       <div className="mb-6">
-        <h2 className="font-serif text-2xl">{t("changesTitle")}</h2>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {t("changesTitle")}
+            <HelpTip topic="changes" />
+          </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {loading || !range
             ? t("changesSubtitleLoading")

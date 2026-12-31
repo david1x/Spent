@@ -10,6 +10,7 @@ import { AMBER_INK, formatK, parseLocalDate, bcpFor } from "@/components/home/ho
 import { ChartTooltip, ExpandableChart, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import { cn } from "@/lib/utils";
 import { day, money } from "./insight-format";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 const STRIPES =
   "repeating-linear-gradient(135deg, color-mix(in oklab, var(--primary) 55%, transparent) 0 4px, color-mix(in oklab, var(--primary) 22%, transparent) 4px 8px)";
@@ -27,6 +28,7 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
   return (
     <CardShell
       label={t("forecast.label")}
+      help="forecast"
       action={t("forecast.dayOf", { day: data.dayOfPeriod, total: data.periodLength })}
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -50,21 +52,24 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
       </ExpandableChart>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12.5px] sm:grid-cols-4">
-        <Legend swatch={<span className="size-2.5 rounded-sm bg-primary" />} label={t("forecast.spent")} value={money(data.spent, locale)} />
+        <Legend swatch={<span className="size-2.5 rounded-sm bg-primary" />} label={t("forecast.spent")} help="forecastSpent" value={money(data.spent, locale)} />
         <Legend
           swatch={<span className="size-2.5 rounded-sm" style={{ background: STRIPES }} />}
           label={t("forecast.fixed")}
+          help="forecastFixed"
           value={money(data.fixedRemaining, locale)}
         />
         <Legend
           swatch={<span className="size-2.5 rounded-sm ring-1 ring-primary/30" style={{ background: BAND }} />}
           label={t("forecast.everyday")}
+          help="forecastEveryday"
           value={`${money(data.low - base, locale)}–${money(data.high - base, locale)}`}
         />
         {data.target !== null ? (
           <Legend
             swatch={<span className="h-3 w-0.5 rounded-full bg-foreground/70" />}
             label={t(`forecast.target_${sourceKey}` as "forecast.target_target")}
+            help="forecastTarget"
             value={money(data.target, locale)}
           />
         ) : null}
@@ -233,12 +238,13 @@ function ForecastExpanded({ data, upcoming }: { data: ForecastRange; upcoming: U
   );
 }
 
-function Legend({ swatch, label, value }: { swatch: React.ReactNode; label: string; value: string }) {
+function Legend({ swatch, label, help, value }: { swatch: React.ReactNode; label: string; help: HelpTopic; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="flex items-start gap-1.5 text-muted-foreground [&>span:first-child]:mt-1">
         {swatch}
         <span className="leading-tight">{label}</span>
+        <HelpTip topic={help} />
       </dt>
       <dd className="mt-0.5 font-medium tabular-nums">
         <bdi dir="ltr">{value}</bdi>
@@ -262,7 +268,7 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
     parseLocalDate(iso).toLocaleDateString(bcpFor(locale), { month: style, ...(style === "long" ? { year: "numeric" } : {}) });
 
   return (
-    <CardShell label={t("committed.label")} action={<CardAction href="#recurring">{t("committed.seeRecurring")}</CardAction>}>
+    <CardShell label={t("committed.label")} help="committed" action={<CardAction href="#recurring">{t("committed.seeRecurring")}</CardAction>}>
       {next ? (
         <p className="text-[13px] text-muted-foreground">
           {t.rich("committed.next", {

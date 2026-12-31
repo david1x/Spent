@@ -9,6 +9,7 @@ import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
 import { UNCATEGORIZED_ID, type CategoryWithData } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 const SIZE = 320;
 const C = SIZE / 2;
@@ -318,7 +319,10 @@ export function SpendingSunburst({
   return (
     <section className="@container flex flex-col rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
       <div className="mb-6">
-        <h2 className="font-serif text-2xl">{t("sunburstTitle")}</h2>
+        <h2 className="flex items-center gap-2 font-serif text-2xl">
+            {t("sunburstTitle")}
+            <HelpTip topic="sunburst" />
+          </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("sunburstSubtitle")}
         </p>
@@ -433,7 +437,7 @@ export function SpendingSunburst({
                 ) : (
                   <>
                     <span className="font-sans text-[1.75rem] font-semibold leading-tight tabular-nums tracking-tight sm:text-3xl">
-                      {formatWhole(total, locale)}
+                      {formatWhole(periodTotal, locale)}
                     </span>
                     <span className="mt-0.5 text-xs uppercase tracking-[0.14em] text-muted-foreground">
                       {t("sunburstSpent")}

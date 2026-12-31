@@ -7,7 +7,7 @@ import { getAppSettings, getPeriodStartDay, getSetting } from "../db/queries/set
 import { getAllBudgets, getAutoBudgetAverage } from "../db/queries/budgets";
 import { periodContaining, toISODay } from "@/lib/period";
 import type { Insight, InsightsPayload, RecurringSeries } from "@/lib/insights-types";
-import { HISTORY_DAYS, type InsightRow, loadInsightRows } from "./data";
+import { HISTORY_DAYS, loadInsightRows } from "./data";
 import { buildMerchantKeys } from "./merchant";
 import { detectRecurring } from "./recurring";
 import { activePlans, committedPeriods, upcomingCharges } from "./plans";
@@ -23,6 +23,7 @@ import {
 import { feesSummary, findDuplicates, incomeInfo, largeCharges, mergeSuggestions, recentRefunds } from "./signals";
 import { patternInsights } from "./patterns";
 import { savingInsights } from "./saving";
+import { fixedMatcher } from "./unusual";
 import { loadFeedback } from "./feedback";
 import { loadOverrides } from "./overrides";
 import { daysBetween } from "./math";
@@ -105,20 +106,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
   });
   const plans = activePlans(rows);
 
-  // Rows that belong to a recurring expense or an installment plan.
-  const fixedWhole = new Set<string>();
-  const fixedAmounts = new Map<string, number[]>();
-  for (const s of series) {
-    if (s.direction !== "expense") continue;
-    if (s.key.includes("@")) fixedAmounts.set(s.merchantKey, [...(fixedAmounts.get(s.merchantKey) ?? []), s.typical]);
-    else fixedWhole.add(s.merchantKey);
-  }
-  const isFixed = (r: InsightRow): boolean => {
-    if (r.isInstallment) return true;
-    const k = keys.get(r.description) ?? r.description;
-    if (fixedWhole.has(k)) return true;
-    return (fixedAmounts.get(k) ?? []).some((a) => Math.abs(-r.amount - a) <= Math.max(2, 0.15 * a));
-  };
+  const isFixed = fixedMatcher(series, keys);
 
   const ctx: CycleContext = { today, period, startDay, historyStart, isFixed };
   // Only budgets the user set; automatic ones are averages, not a plan.
@@ -155,7 +143,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
     const biggest = rows
       .filter(
         (r) =>
-          r.day >= forecast.periodStart &&
+          r.bookDay >= forecast.periodStart &&
           r.amount < 0 &&
           r.counted &&
           r.kind === "expense" &&
@@ -298,7 +286,7 @@ export function buildInsights(workspaceId: number, now = new Date()): InsightsPa
       score: -l.row.amount * 0.5,
       params: { merchant: l.row.description, amount: -l.row.amount, date: l.row.day, firstTime: l.firstTime ? 1 : 0, category: l.row.categoryName },
       oneTime: l.row.kind === "expense" ? { id: l.row.id, merchant: l.row.description, amount: -l.row.amount } : undefined,
-      link: { search: l.row.description, from: l.row.day, to: l.row.day },
+      link: { search: l.row.description, from: l.row.bookDay, to: l.row.bookDay },
       feedback: { key, action: "not_unusual" },
     });
   }

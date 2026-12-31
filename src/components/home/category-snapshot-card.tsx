@@ -37,7 +37,7 @@ export function CategorySnapshotCard({ items, totalSpent, elapsedPercent, period
 
   if (items.length === 0) {
     return (
-      <CardShell label={t("whereItWent")}>
+      <CardShell label={t("whereItWent")} help="whereItWent">
         <div className="flex flex-1 items-center justify-center py-6 text-sm text-muted-foreground">
           {t("topCategoriesEmpty")}
         </div>
@@ -52,6 +52,7 @@ export function CategorySnapshotCard({ items, totalSpent, elapsedPercent, period
   return (
     <CardShell
       label={t("whereItWent")}
+      help="whereItWent"
       action={<CardAction href="/budget">{t("allCategories")}</CardAction>}
     >
       <div ref={containerRef} className="relative mb-4" onMouseLeave={() => { setHovered(null); hide(); }}>

@@ -31,7 +31,9 @@ import type {
 } from "./types";
 import type { ImportLayout } from "./import-file";
 import type { InsightsPayload, RecurringCadence } from "./insights-types";
+import type { BillCycleDetail, BillsOverview } from "@/lib/bill-types";
 import type { CashStatus } from "./cash-types";
+import type { NotifyErrorCode, NotifyOptions, NotifySettings } from "./notify-types";
 import { getActiveWorkspaceIdSync } from "./workspace-store";
 import { AuthApiError } from "./auth-api";
 import { scopeHeaderValue } from "./scope-store";
@@ -265,8 +267,10 @@ export function getTransactionsSummary(params: {
   credentialIds?: number[];
   /** "12" for a whole login, "12:4321" for one card under it. */
   accounts?: string[];
+  dates?: "purchase";
 }) {
   const sp = new URLSearchParams({ from: params.from, to: params.to });
+  if (params.dates) sp.set("dates", params.dates);
   if (params.credentialIds?.length) {
     for (const id of params.credentialIds) {
       sp.append("credentialIds", String(id));
@@ -295,6 +299,8 @@ export function getTransactions(params: {
   aggregates?: boolean;
   /** Only the review queue, any date. */
   review?: boolean;
+  /** Read from/to as the day of purchase, even when months close on the card bill. */
+  dates?: "purchase";
 }) {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -486,6 +492,14 @@ export function getHome() {
 
 export function getCash() {
   return fetchJSON<CashStatus>(`/api/cash`);
+}
+
+export function getBills() {
+  return fetchJSON<BillsOverview>(`/api/bills`);
+}
+
+export function getBillDetail(cycle: string) {
+  return fetchJSON<BillCycleDetail>(`/api/bills?${new URLSearchParams({ cycle })}`);
 }
 
 export function getActivity() {
@@ -1281,3 +1295,30 @@ export async function renameViewer(viewerId: number, username: string) {
 export function removeViewer(viewerId: number) {
   return fetchWithMessage<{ removed: boolean }>(`/api/sharing/viewers/${viewerId}`, { method: "DELETE" });
 }
+
+/** What went wrong with a notification, as a code: the texts are in "settings.notifications.error". */
+export class NotifyError extends Error {
+  constructor(public code: NotifyErrorCode | undefined) {
+    super("Notification request failed");
+  }
+}
+
+async function notifyCall<T>(path: string, method: "GET" | "POST" | "PUT" | "DELETE", json?: unknown): Promise<T> {
+  const res = await fetch(`/api/notifications${path}`, {
+    method,
+    ...(json === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(json) }),
+  });
+  const body = (await res.json().catch(() => null)) as (T & { code?: NotifyErrorCode }) | null;
+  if (!res.ok || !body) throw new NotifyError(body?.code);
+  return body;
+}
+
+export const getNotifySettings = () => notifyCall<NotifySettings>("", "GET");
+export const updateNotifySettings = (options: NotifyOptions) => notifyCall<NotifySettings>("", "PUT", options);
+export const saveNotifyDevice = (subscription: PushSubscriptionJSON, name: string, locale: string) =>
+  notifyCall<NotifySettings>("/devices", "POST", { subscription, name, locale });
+export const removeNotifyDevice = (id: number) => notifyCall<NotifySettings>(`/devices?id=${id}`, "DELETE");
+export const connectDiscord = (url: string, locale: string) => notifyCall<NotifySettings>("/discord", "POST", { url, locale });
+export const disconnectDiscord = () => notifyCall<NotifySettings>("/discord", "DELETE");
+export const sendTestNotification = (to: { deviceId: number } | { discord: true }) =>
+  notifyCall<{ ok: true }>("/test", "POST", to);

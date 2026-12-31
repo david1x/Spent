@@ -11,6 +11,8 @@ import { normalizeCurrency } from "@/lib/currency";
 import { estimateIlsCharge, needsIlsEstimate } from "../../lib/fx-estimate";
 import { refreshEstimatedCharges } from "../../lib/fx-rates";
 import { MAX_SPREAD_MONTHS } from "../spend-view";
+import { bookDaySql } from "../book-day";
+import { getBillingBase } from "./settings";
 import { unlinkFromWallet } from "../../lib/withdrawals";
 import type {
   TransactionWithCategory,
@@ -29,8 +31,9 @@ import {
 } from "@/lib/transaction-sort";
 /**
  * "expense" / "income" split by sign only. "spending" / "counted_income" are
- * the counted rows of each sign, and "not_counted" is the rest, so the three
- * partition the list the same way the Transactions page totals do.
+ * the counted rows of each kind, and "not_counted" is the rest, so the three
+ * partition the list the same way the Transactions page totals do. Spending
+ * includes refunds on a card: they have a plus, and lower what was spent.
  */
 export type TransactionKindFilter =
   | "expense"
@@ -52,9 +55,9 @@ function kindFilterSql(kind: TransactionKindFilter): string | null {
     case "expense":
       return "t.charged_amount < 0";
     case "spending":
-      return `${countedRowSql()} AND t.charged_amount < 0`;
+      return `${countedRowSql()} AND t.kind = 'expense'`;
     case "counted_income":
-      return `${countedRowSql()} AND t.charged_amount > 0`;
+      return `${countedRowSql()} AND t.kind = 'income'`;
     case "not_counted":
       return `NOT ${countedRowSql()}`;
     default:
@@ -370,6 +373,8 @@ interface QueryParams {
   accounts?: string[];
   /** Also return per-segment counts, totals and per-day totals. */
   withAggregates?: boolean;
+  /** Read from/to as the day of purchase, even when months close on the card bill. */
+  byPurchaseDay?: boolean;
   /** Only the review queue (same rows countReviewQueue counts), any date. */
   reviewOnly?: boolean;
 }
@@ -414,6 +419,12 @@ function appendCredentialIdsFilter(
   for (const id of credentialIds) values.push(id);
 }
 
+/** The day a real row counts on: the day it was made, or the month of its card bill. */
+function bookDay(workspaceId: number, alias: string): string {
+  const base = getBillingBase(workspaceId);
+  return base === null ? `date(${alias}.date, 'localtime')` : `(${bookDaySql(alias, String(base))})`;
+}
+
 function resolveSortSql(sort: string | undefined): string {
   if (isTransactionSortField(sort)) {
     return TRANSACTION_SORT_SQL[sort];
@@ -451,12 +462,13 @@ export function queryTransactions(
   const conditions: string[] = ["t.workspace_id = ?"];
   const values: (string | number)[] = [workspaceId];
 
+  const day = params.byPurchaseDay ? "date(t.date, 'localtime')" : bookDay(workspaceId, "t");
   if (params.from) {
-    conditions.push("date(t.date, 'localtime') >= ?");
+    conditions.push(`${day} >= ?`);
     values.push(params.from);
   }
   if (params.to) {
-    conditions.push("date(t.date, 'localtime') <= ?");
+    conditions.push(`${day} <= ?`);
     values.push(params.to);
   }
   if (params.search) {
@@ -548,11 +560,11 @@ function queryListAggregates(
   const totals = db
     .prepare(
       `SELECT COUNT(*) AS allCount,
-              COALESCE(SUM(CASE WHEN ${counted} AND t.charged_amount < 0 THEN 1 ELSE 0 END), 0) AS spendingCount,
-              COALESCE(SUM(CASE WHEN ${counted} AND t.charged_amount > 0 THEN 1 ELSE 0 END), 0) AS incomeCount,
+              COALESCE(SUM(CASE WHEN ${counted} AND t.kind = 'expense' THEN 1 ELSE 0 END), 0) AS spendingCount,
+              COALESCE(SUM(CASE WHEN ${counted} AND t.kind = 'income' THEN 1 ELSE 0 END), 0) AS incomeCount,
               COALESCE(SUM(CASE WHEN NOT ${counted} THEN 1 ELSE 0 END), 0) AS notCountedCount,
-              COALESCE(SUM(CASE WHEN t.status = 'completed' AND ${counted} AND t.charged_amount < 0 THEN -t.charged_amount ELSE 0 END), 0) AS spent,
-              COALESCE(SUM(CASE WHEN t.status = 'completed' AND ${counted} AND t.charged_amount > 0 THEN t.charged_amount ELSE 0 END), 0) AS income,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' AND ${counted} AND t.kind = 'expense' THEN -t.charged_amount ELSE 0 END), 0) AS spent,
+              COALESCE(SUM(CASE WHEN t.status = 'completed' AND ${counted} AND t.kind = 'income' THEN t.charged_amount ELSE 0 END), 0) AS income,
               COALESCE(SUM(CASE WHEN t.status = 'completed' AND NOT ${counted} AND t.charged_amount < 0 THEN -t.charged_amount ELSE 0 END), 0) AS notCounted
        FROM transactions t
        ${baseWhere}`
@@ -571,8 +583,8 @@ function queryListAggregates(
   const days = db
     .prepare(
       `SELECT t.date AS date,
-              COALESCE(SUM(CASE WHEN ${counted} AND t.charged_amount < 0 THEN -t.charged_amount ELSE 0 END), 0) AS spent,
-              COALESCE(SUM(CASE WHEN ${counted} AND t.charged_amount > 0 THEN t.charged_amount ELSE 0 END), 0) AS income,
+              COALESCE(SUM(CASE WHEN ${counted} AND t.kind = 'expense' THEN -t.charged_amount ELSE 0 END), 0) AS spent,
+              COALESCE(SUM(CASE WHEN ${counted} AND t.kind = 'income' THEN t.charged_amount ELSE 0 END), 0) AS income,
               COALESCE(SUM(CASE WHEN NOT ${counted} AND t.charged_amount < 0 THEN -t.charged_amount ELSE 0 END), 0) AS notCounted
        FROM transactions t
        ${where}
@@ -664,6 +676,11 @@ export function batchUpdateCategories(
 }
 
 
+/*
+ * Spending is what the 'expense' rows add up to, sign and all. A refund on a
+ * card is an expense row with a plus: it lowers the total. Taking ABS() of
+ * each row would count money that came back as money spent once more.
+ */
 export function getMonthlySummary(
   workspaceId: number,
   months: number
@@ -671,7 +688,7 @@ export function getMonthlySummary(
   return getDb()
     .prepare(
       `SELECT strftime('%Y-%m', date, 'localtime') as month,
-              SUM(ABS(charged_amount)) as amount
+              SUM(-charged_amount) as amount
        FROM spend_rows
        WHERE workspace_id = ?
          AND date(date, 'localtime') >= date('now', 'localtime', 'start of month', '-' || ? || ' months')
@@ -693,12 +710,13 @@ export function getTopMerchants(
   return getDb()
     .prepare(
       `SELECT description as name,
-              SUM(ABS(charged_amount)) as amount,
+              SUM(-charged_amount) as amount,
               COUNT(DISTINCT id) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense'
          AND ${countedSql()}
        GROUP BY description
+       HAVING amount > 0
        ORDER BY amount DESC
        LIMIT ?`
     )
@@ -716,7 +734,7 @@ export function getCategoryBreakdown(
          COALESCE(t.category_id, 0) as categoryId,
          COALESCE(c.name, 'Uncategorized') as name,
          COALESCE(c.color, '#9AA4B2') as color,
-         SUM(ABS(t.charged_amount)) as amount,
+         SUM(-t.charged_amount) as amount,
          COUNT(*) as count
        FROM spend_rows t
        LEFT JOIN categories c ON t.category_id = c.id
@@ -742,7 +760,7 @@ export function getCategorySpendInRange(
   return getDb()
     .prepare(
       `SELECT category_id as categoryId,
-              SUM(ABS(charged_amount)) as amount,
+              SUM(-charged_amount) as amount,
               COUNT(*) as count
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense' AND category_id IS NOT NULL
@@ -771,9 +789,9 @@ export function getDailyTotals(workspaceId: number, from: string, to: string): D
   return getDb()
     .prepare(
       `SELECT date(date, 'localtime') as day, category_id as categoryId,
-              SUM(CASE WHEN kind = 'expense' THEN ABS(charged_amount) ELSE 0 END) as spent,
-              SUM(CASE WHEN kind = 'expense' AND one_time = 1 THEN ABS(charged_amount) ELSE 0 END) as oneTime,
-              SUM(CASE WHEN kind != 'transfer' AND charged_amount > 0 THEN charged_amount ELSE 0 END) as income
+              SUM(CASE WHEN kind = 'expense' THEN -charged_amount ELSE 0 END) as spent,
+              SUM(CASE WHEN kind = 'expense' AND one_time = 1 THEN -charged_amount ELSE 0 END) as oneTime,
+              SUM(CASE WHEN kind = 'income' THEN charged_amount ELSE 0 END) as income
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed'
          AND ${countedSql()}
@@ -797,8 +815,8 @@ export function getTopMerchantPerCategory(
     .prepare(
       `SELECT category_id as categoryId, description as merchant, amount
        FROM (
-         SELECT category_id, description, SUM(ABS(charged_amount)) as amount,
-                ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY SUM(ABS(charged_amount)) DESC) as rn
+         SELECT category_id, description, SUM(-charged_amount) as amount,
+                ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY SUM(-charged_amount) DESC) as rn
          FROM spend_rows
          WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense' AND category_id IS NOT NULL
            AND ${countedSql()}
@@ -828,7 +846,7 @@ export function getCategorySpendByDay(
          SELECT date(d, '+1 day') FROM days WHERE d < date(?)
        )
        SELECT days.d as date,
-              COALESCE(SUM(ABS(t.charged_amount)), 0) as amount
+              COALESCE(SUM(-t.charged_amount), 0) as amount
        FROM days
        LEFT JOIN spend_rows t
          ON date(t.date, 'localtime') = days.d
@@ -860,7 +878,7 @@ export function getTopMerchantsForCategory(
   return getDb()
     .prepare(
       `SELECT description as merchant,
-              SUM(ABS(charged_amount)) as amount,
+              SUM(-charged_amount) as amount,
               COUNT(*) as count
        FROM spend_rows
        WHERE workspace_id = ? AND category_id = ?
@@ -870,6 +888,7 @@ export function getTopMerchantsForCategory(
          AND is_excluded = 0
          AND ${scopeSql()}
        GROUP BY description
+       HAVING amount > 0
        ORDER BY amount DESC
        LIMIT ?`
     )
@@ -883,7 +902,7 @@ export function getPeriodTotal(
 ): number {
   const row = getDb()
     .prepare(
-      `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total
+      `SELECT COALESCE(SUM(-charged_amount), 0) as total
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ? AND status = 'completed' AND kind = 'expense'
          AND ${countedSql()}`
@@ -899,7 +918,7 @@ export function getIncomeTotal(workspaceId: number, from: string, to: string): n
       `SELECT COALESCE(SUM(charged_amount), 0) as total
        FROM spend_rows
        WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
-         AND status = 'completed' AND kind != 'transfer' AND charged_amount > 0
+         AND status = 'completed' AND kind = 'income'
          AND ${countedSql()}`
     )
     .get(workspaceId, from, to) as { total: number };
@@ -1455,6 +1474,8 @@ export interface TransactionsSummaryParams {
   credentialIds?: number[];
   /** Account keys: "12" for a whole login, "12:4321" for one card under it. */
   accounts?: string[];
+  /** Read from/to as the day of purchase, even when months close on the card bill. */
+  byPurchaseDay?: boolean;
 }
 
 /**
@@ -1475,7 +1496,7 @@ export function getSpreadTransactionsCovering(
       `${TRANSACTION_LIST_SELECT}
        WHERE t.workspace_id = ? AND t.spread_months >= 2 AND t.category_id IN (${placeholders})
          AND ${scopeSql("t")}
-         AND NOT (date(t.date, 'localtime') BETWEEN ? AND ?)
+         AND NOT (${bookDay(workspaceId, "t")} BETWEEN ? AND ?)
          AND EXISTS (
            SELECT 1 FROM spend_rows s
            WHERE s.id = t.id AND date(s.date, 'localtime') BETWEEN ? AND ?
@@ -1493,6 +1514,9 @@ export function getTransactionsSummary(
   params: TransactionsSummaryParams = {}
 ): TransactionsSummary {
   const db = getDb();
+  const view = params.byPurchaseDay ? "spend_rows_made" : "spend_rows";
+  const dayOf = (alias: string) =>
+    params.byPurchaseDay ? `date(${alias}.date, 'localtime')` : bookDay(workspaceId, alias);
   const baseConditions = [
     "workspace_id = ?",
     "date(date, 'localtime') >= ?",
@@ -1517,29 +1541,28 @@ export function getTransactionsSummary(
   const incomeAgg = db
     .prepare(
       `SELECT COALESCE(SUM(charged_amount), 0) as total, COUNT(DISTINCT id) as count
-       FROM spend_rows
-       WHERE ${baseWhere} AND charged_amount > 0`
+       FROM ${view}
+       WHERE ${baseWhere} AND kind = 'income'`
     )
     .get(...baseValues) as { total: number; count: number };
 
   const expenseAgg = db
     .prepare(
-      `SELECT COALESCE(SUM(ABS(charged_amount)), 0) as total, COUNT(DISTINCT id) as count
-       FROM spend_rows
-       WHERE ${baseWhere} AND charged_amount < 0`
+      `SELECT COALESCE(SUM(-charged_amount), 0) as total, COUNT(DISTINCT id) as count
+       FROM ${view}
+       WHERE ${baseWhere} AND kind = 'expense'`
     )
     .get(...baseValues) as { total: number; count: number };
 
   const pickLargest = (sign: "income" | "expense"): TransactionWithCategory | null => {
-    const cmp = sign === "income" ? "> 0" : "< 0";
     const tConditions = [
       "t.workspace_id = ?",
-      "date(t.date, 'localtime') >= ?",
-      "date(t.date, 'localtime') <= ?",
+      `${dayOf("t")} >= ?`,
+      `${dayOf("t")} <= ?`,
       "t.status = 'completed'",
       "t.kind != 'transfer'",
       countedSql("t"),
-      `t.charged_amount ${cmp}`,
+      `t.kind = '${sign}'`,
     ];
     const tValues: (string | number)[] = [workspaceId, from, to];
     appendCredentialIdsFilter(tConditions, tValues, summaryCredentialIds, "t.");
@@ -1548,7 +1571,7 @@ export function getTransactionsSummary(
       .prepare(
         `${TRANSACTION_LIST_SELECT}
          WHERE ${tConditions.join(" AND ")}
-         ORDER BY ABS(t.charged_amount) DESC, t.id DESC
+         ORDER BY t.charged_amount ${sign === "income" ? "DESC" : "ASC"}, t.id DESC
          LIMIT 1`
       )
       .get(...tValues);
@@ -1558,10 +1581,10 @@ export function getTransactionsSummary(
   const topMerchantsRows = db
     .prepare(
       `SELECT description,
-              SUM(ABS(charged_amount)) as total,
+              SUM(-charged_amount) as total,
               COUNT(DISTINCT id) as count
-       FROM spend_rows
-       WHERE ${baseWhere} AND charged_amount < 0
+       FROM ${view}
+       WHERE ${baseWhere} AND kind = 'expense'
        GROUP BY description
        ORDER BY total DESC
        LIMIT 5`
@@ -1570,8 +1593,8 @@ export function getTransactionsSummary(
 
   const notCountedConditions = [
     "workspace_id = ?",
-    "date(date, 'localtime') >= ?",
-    "date(date, 'localtime') <= ?",
+    `${dayOf("transactions")} >= ?`,
+    `${dayOf("transactions")} <= ?`,
     "status = 'completed'",
     "charged_amount < 0",
     `(kind = 'transfer' OR ${notCountedSql()})`,
@@ -1638,11 +1661,12 @@ export function getNeedsReviewCountByCategory(
   from: string,
   to: string
 ): NeedsReviewCount[] {
+  const day = bookDay(workspaceId, "transactions");
   return getDb()
     .prepare(
       `SELECT category_id as categoryId, COUNT(*) as count
        FROM transactions
-       WHERE workspace_id = ? AND date(date, 'localtime') >= ? AND date(date, 'localtime') <= ?
+       WHERE workspace_id = ? AND ${day} >= ? AND ${day} <= ?
          AND status = 'completed'
          AND kind = 'expense'
          AND needs_review = 1

@@ -66,6 +66,7 @@ async function handleGET(request: Request) {
     accounts: accounts.length > 0 ? accounts : undefined,
     withAggregates: searchParams.get("aggregates") === "1",
     reviewOnly: searchParams.get("review") === "1",
+    byPurchaseDay: searchParams.get("dates") === "purchase",
   });
 
   return NextResponse.json(result);

@@ -18,6 +18,7 @@ import {
   formatWhole,
   parseLocalDate,
 } from "./home-format";
+import { HelpTip } from "@/components/ui/help-tip";
 
 interface Props {
   data: HomeThisMonth;
@@ -60,6 +61,7 @@ export function ThisMonthCard({ data }: Props) {
   return (
     <CardShell
       label={cardLabel}
+      help="monthSpent"
       action={<CardAction href="/budget">{t("budgetDetail")}</CardAction>}
     >
       <div className="flex flex-1 flex-col justify-between">
@@ -74,6 +76,7 @@ export function ThisMonthCard({ data }: Props) {
             </span>
           )}
           {paceStatus && <PacePill status={paceStatus} />}
+          {hasBudget && <HelpTip topic="pace" className="self-center" />}
         </div>
 
         {hasBudget ? (
@@ -101,7 +104,7 @@ export function ThisMonthCard({ data }: Props) {
             </span>
           )}
           {lastPeriodSameDays != null && <span>{lastPeriodLine(lastPeriodSameDays)}</span>}
-          <span>{t("daysToPayday", { days: daysUntilPayday })}</span>
+          {daysUntilPayday !== null && <span>{t("daysToPayday", { days: daysUntilPayday })}</span>}
         </div>
       </div>
     </CardShell>
@@ -120,11 +123,11 @@ export function ThisMonthCard({ data }: Props) {
   function lastPeriodLine(last: number): ReactNode {
     const diff = spent - last;
     if (Math.abs(diff) < 1) {
-      return t("sameAsLastPeriod", { days: dayOfPeriod, month: lastMonth });
+      return t("sameAsLastPeriod", { days: data.lastPeriodDays, month: lastMonth });
     }
     return t.rich(diff < 0 ? "lessThanLastPeriod" : "moreThanLastPeriod", {
       amount: formatWhole(diff, locale),
-      days: dayOfPeriod,
+      days: data.lastPeriodDays,
       month: lastMonth,
       b: bold,
     });

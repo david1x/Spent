@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { TransactionListAggregates } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
+import { HelpTip } from "@/components/ui/help-tip";
 
 export const INCOME_INK =
   "color-mix(in oklab, var(--status-on-track) 70%, var(--foreground))";
@@ -58,7 +59,8 @@ export function SummaryStrip({
             {t("summarySpent")}{" "}
             <b className="font-semibold tabular-nums text-foreground">
               {formatCurrency(aggregates.spent, "ILS", locale)}
-            </b>
+            </b>{" "}
+            <HelpTip topic="sumSpent" className="align-[-3px]" />
           </span>
           {aggregates.income > 0 ? (
             <span>
@@ -68,7 +70,8 @@ export function SummaryStrip({
                 style={{ color: INCOME_INK }}
               >
                 <bdi>+{formatCurrency(aggregates.income, "ILS", locale)}</bdi>
-              </b>
+              </b>{" "}
+              <HelpTip topic="sumIn" className="align-[-3px]" />
             </span>
           ) : null}
           {aggregates.notCounted > 0 ? (
@@ -76,7 +79,8 @@ export function SummaryStrip({
               {t("summaryNotCounted")}{" "}
               <b className="font-semibold tabular-nums text-foreground">
                 {formatCurrency(aggregates.notCounted, "ILS", locale)}
-              </b>
+              </b>{" "}
+              <HelpTip topic="notCounted" className="align-[-3px]" />
             </span>
           ) : null}
         </>

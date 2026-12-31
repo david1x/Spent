@@ -19,6 +19,7 @@ import { OllamaModelStatus } from "./ollama-model-status";
 import { SectionShell, SettingCard } from "./section-shell";
 import { CLAUDE_KEY_QUERY, ClaudeKeyStatus } from "./claude-key-status";
 import { toast } from "@/lib/toast";
+import { HelpTip } from "@/components/ui/help-tip";
 
 function ollamaModelKey(name: string): string {
   return name.replace(/[^a-zA-Z0-9]/g, "_");
@@ -96,6 +97,7 @@ function AIForm({ settings }: { settings: AppSettings }) {
     <>
       <SettingCard
         title={t("providerCardTitle")}
+        help="aiProvider"
         description={t("providerCardDescription")}
       >
         <div className="grid gap-2 sm:grid-cols-3">
@@ -143,7 +145,10 @@ function AIForm({ settings }: { settings: AppSettings }) {
         >
           <ClaudeKeyStatus key={saves} typedKey={apiKey} />
           <div className="mt-4 space-y-2">
-            <Label htmlFor="claude-key">{t("apiKeyLabel")}</Label>
+            <div className="flex items-center gap-1.5">
+              <Label htmlFor="claude-key">{t("apiKeyLabel")}</Label>
+              <HelpTip topic="claudeKey" />
+            </div>
             <Input
               id="claude-key"
               type="password"
@@ -165,7 +170,10 @@ function AIForm({ settings }: { settings: AppSettings }) {
         >
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="ollama-url">{t("ollamaUrlLabel")}</Label>
+              <div className="flex items-center gap-1.5">
+                <Label htmlFor="ollama-url">{t("ollamaUrlLabel")}</Label>
+                <HelpTip topic="ollamaUrl" />
+              </div>
               <Input
                 id="ollama-url"
                 value={ollamaUrl}
@@ -174,7 +182,10 @@ function AIForm({ settings }: { settings: AppSettings }) {
               />
             </div>
             <div className="space-y-2">
-              <Label>{t("modelLabel")}</Label>
+              <div className="flex items-center gap-1.5">
+                <Label>{t("modelLabel")}</Label>
+                <HelpTip topic="ollamaModel" />
+              </div>
               <Select
                 value={ollamaModel}
                 onValueChange={(v) => v && setOllamaModel(v)}

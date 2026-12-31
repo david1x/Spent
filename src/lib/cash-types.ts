@@ -48,6 +48,52 @@ export interface CashLeft {
   periodStart: string;
 }
 
+/**
+ * One month that closes on the card bill, as an equation:
+ * `carriedIn + income - spent - saved - cardsPaid + other` is what the
+ * accounts hold now (less `lateBill`), and with everything marked "due" it
+ * becomes `left`: what will be there after the bill.
+ */
+export interface CashCycle {
+  from: string;
+  /** The day the card is charged. */
+  to: string;
+  /** False when no account has a balance, so only the bill itself is known. */
+  hasBalance: boolean;
+  /** What was in the accounts after the previous bill. */
+  carriedIn: number;
+  income: number;
+  /** Salary and other regular income still on its way this month. */
+  incomeDue: number;
+  /** Paid straight from the account or from cash, not by card. */
+  spent: number;
+  spentDue: number;
+  saved: number;
+  savedDue: number;
+  /** Card bills the bank already paid this month. */
+  cardsPaid: number;
+  /** Card purchases waiting for this month's bill. */
+  cardsDue: number;
+  /** Money that moved without counting (transfers, excluded rows). */
+  other: number;
+  left: number;
+  /** The previous bill, when the bank hasn't shown it yet. Already taken off `carriedIn`. */
+  lateBill: number;
+  /** Installments that will join this bill and aren't listed yet. */
+  moreInstallments: number;
+  /** Purchases that usually still join the bill from this point of the month. Null without enough history. */
+  morePurchases: number | null;
+  /** `left` after those two. */
+  usualLeft: number;
+}
+
+/** The next salary (the largest regular income). A date in the past means it's late. */
+export interface NextIncome {
+  date: string;
+  amount: number;
+  label: string;
+}
+
 /** A connected bank with no balance: it can't be part of what's left. */
 export interface AccountWithoutBalance {
   credentialId: number;
@@ -67,6 +113,8 @@ export interface CashEvent {
   estimated: boolean;
   /** Expected in the last few days and not seen yet (a salary that's a day late). */
   late?: boolean;
+  /** Set when months close on the card bill: the last day of the month this bill closes. */
+  billMonth?: string;
   /** Card statements: which card, how many purchases, and whether it still takes new ones. */
   card?: { credentialId: number; accountNumber: string; count: number; open: boolean };
 }
@@ -82,8 +130,12 @@ export interface CashStatus {
   asOf: string | null;
   /** Null when no account has a balance. */
   left: CashLeft | null;
+  /** Set when months close on the card bill. */
+  cycle: CashCycle | null;
+  nextIncome: NextIncome | null;
   withoutBalance: AccountWithoutBalance[];
   today: string;
+  periodStart: string;
   periodEnd: string;
   /** Tomorrow through the period's last day, oldest first, after anything late. */
   events: CashEvent[];

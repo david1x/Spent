@@ -21,6 +21,8 @@ import { RefreshCw } from "lucide-react";
 import { getFxStatus, getSettings, getSummary, updateFxRates, updateSettings } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
 import type { Locale } from "@/i18n/routing";
+import type { AppSettings } from "@/lib/types";
+import { FieldLabel, HelpTip } from "@/components/ui/help-tip";
 
 function todayLocalISO(): string {
   const d = new Date();
@@ -58,12 +60,13 @@ export default function GeneralSettingsPage() {
             initialTarget={settings.monthlyTarget}
             typicalMonthly={summary?.typicalMonthly ?? null}
           />
-          <GeneralForm
-            key={settings.monthsToSync + ":" + settings.paydayDay + ":" + settings.budgetPeriod}
-            initialMonths={settings.monthsToSync}
+          <MonthCard
+            key={`month:${settings.budgetPeriod}:${settings.paydayDay}:${settings.billingDay}`}
             initialPayday={settings.paydayDay}
-            initialBudgetPeriod={settings.budgetPeriod}
+            initialPeriod={settings.budgetPeriod}
+            initialBillingDay={settings.billingDay}
           />
+          <GeneralForm key={`sync:${settings.monthsToSync}`} initialMonths={settings.monthsToSync} />
           <AutoSyncCard
             key={`auto:${settings.autoSyncEnabled}:${settings.autoSyncTime}`}
             initialEnabled={settings.autoSyncEnabled}
@@ -116,7 +119,10 @@ function MonthlyTargetCard({
         description={t("monthlyTargetDescription")}
       >
         <div className="space-y-2 max-w-xs">
-          <Label htmlFor="monthly-target">{t("monthlyTargetLabel")}</Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="monthly-target">{t("monthlyTargetLabel")}</Label>
+            <HelpTip topic="monthlyTarget" />
+          </div>
           <InputGroup prefix="₪">
             <Input
               id="monthly-target"
@@ -157,21 +163,24 @@ function MonthlyTargetCard({
   );
 }
 
-function GeneralForm({
-  initialMonths,
+const PERIODS = ["billing", "calendar", "payday"] as const;
+
+/** When a month starts and ends, everywhere in the app. */
+function MonthCard({
   initialPayday,
-  initialBudgetPeriod,
+  initialPeriod,
+  initialBillingDay,
 }: {
-  initialMonths: number;
   initialPayday: number;
-  initialBudgetPeriod: "calendar" | "payday";
+  initialPeriod: AppSettings["budgetPeriod"];
+  initialBillingDay: number | null;
 }) {
   const t = useTranslations("settings.general");
   const tCommon = useTranslations("common");
   const queryClient = useQueryClient();
-  const [months, setMonths] = useState(String(initialMonths));
-  const [paydayDay, setPaydayDay] = useState(String(initialPayday));
-  const [budgetPeriod, setBudgetPeriod] = useState(initialBudgetPeriod);
+  const [period, setPeriod] = useState(initialPeriod);
+  const [payday, setPayday] = useState(String(initialPayday));
+  const [billingDay, setBillingDay] = useState(String(initialBillingDay ?? 2));
 
   const mutation = useMutation({
     mutationFn: updateSettings,
@@ -180,12 +189,100 @@ function GeneralForm({
       queryClient.invalidateQueries();
       toast.success(tCommon("saved"));
     },
+    onError: (err) => toast.error(err instanceof Error ? err.message : t("failedToSave")),
+  });
+  const dirty =
+    period !== initialPeriod ||
+    (period === "payday" && Number(payday) !== initialPayday) ||
+    (period === "billing" && Number(billingDay) !== initialBillingDay);
+  const nameOf = (p: AppSettings["budgetPeriod"]) =>
+    p === "payday"
+      ? t("budgetPeriodPayday", { day: payday })
+      : p === "billing"
+        ? t("budgetPeriodBilling", { day: billingDay })
+        : t("budgetPeriodCalendar");
+  const picker = (value: string, onChange: (v: string) => void, last: number) => (
+    <Select value={value} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger>
+        <SelectValue>{(v: string) => t("ordinalOfMonth", { ordinal: v })}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {Array.from({ length: last }, (_, i) => String(i + 1)).map((d) => (
+          <SelectItem key={d} value={d}>
+            {t("ordinalOfMonth", { ordinal: d })}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  return (
+    <SettingCard title={t("monthTitle")} description={t("monthDescription")}>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="space-y-2">
+          <FieldLabel help="budgetPeriod">{t("budgetPeriod")}</FieldLabel>
+          <Select value={period} onValueChange={(v) => v && setPeriod(v as AppSettings["budgetPeriod"])}>
+            <SelectTrigger>
+              <SelectValue>{(v: AppSettings["budgetPeriod"]) => nameOf(v)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {PERIODS.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {nameOf(p)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {period === "billing" ? (
+          <div className="space-y-2">
+            <FieldLabel help="billingDay">{t("billingDay")}</FieldLabel>
+            {picker(billingDay, setBillingDay, 31)}
+          </div>
+        ) : null}
+        {period === "payday" ? (
+          <div className="space-y-2">
+            <FieldLabel help="payday">{t("payday")}</FieldLabel>
+            {picker(payday, setPayday, 28)}
+          </div>
+        ) : null}
+        <p className="text-[12px] text-muted-foreground text-pretty sm:col-span-2">
+          {t(period === "billing" ? "billingHint" : period === "payday" ? "budgetPeriodHint" : "calendarHint")}
+        </p>
+      </div>
+      <div className="mt-5 flex justify-end">
+        <Button
+          onClick={() =>
+            mutation.mutate({
+              budgetPeriod: period,
+              ...(period === "payday" ? { paydayDay: Number(payday) } : {}),
+              ...(period === "billing" ? { billingDay: Number(billingDay) } : {}),
+            })
+          }
+          disabled={!dirty || mutation.isPending}
+        >
+          {mutation.isPending ? tCommon("saving") : tCommon("saveChanges")}
+        </Button>
+      </div>
+    </SettingCard>
+  );
+}
+
+function GeneralForm({ initialMonths }: { initialMonths: number }) {
+  const t = useTranslations("settings.general");
+  const tCommon = useTranslations("common");
+  const queryClient = useQueryClient();
+  const [months, setMonths] = useState(String(initialMonths));
+
+  const mutation = useMutation({
+    mutationFn: updateSettings,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
+      toast.success(tCommon("saved"));
+    },
   });
 
-  const dirty =
-    Number(months) !== initialMonths ||
-    Number(paydayDay) !== initialPayday ||
-    budgetPeriod !== initialBudgetPeriod;
+  const dirty = Number(months) !== initialMonths;
 
   return (
     <SettingCard
@@ -194,9 +291,7 @@ function GeneralForm({
     >
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
-          <div className="text-xs font-medium text-foreground/80">
-            {t("monthsToSync")}
-          </div>
+          <FieldLabel help="monthsToSync">{t("monthsToSync")}</FieldLabel>
           <Select value={months} onValueChange={(v) => v && setMonths(v)}>
             <SelectTrigger>
               <SelectValue>{(v: string) => `${v} ${v === "1" ? tCommon("month") : tCommon("months")}`}</SelectValue>
@@ -213,57 +308,11 @@ function GeneralForm({
             {t("banksLimit")}
           </p>
         </div>
-        <div className="space-y-2">
-          <div className="text-xs font-medium text-foreground/80">{t("payday")}</div>
-          <Select value={paydayDay} onValueChange={(v) => v && setPaydayDay(v)}>
-            <SelectTrigger>
-              <SelectValue>{(v: string) => t("ordinalOfMonth", { ordinal: v })}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                <SelectItem key={d} value={String(d)}>
-                  {t("ordinalOfMonth", { ordinal: String(d) })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-[11px] text-muted-foreground">
-            {t("paydayHint")}
-          </p>
-        </div>
-        <div className="space-y-2 sm:col-span-2">
-          <div className="text-xs font-medium text-foreground/80">{t("budgetPeriod")}</div>
-          <Select
-            value={budgetPeriod}
-            onValueChange={(v) => {
-              if (v === "calendar" || v === "payday") setBudgetPeriod(v);
-            }}
-          >
-            <SelectTrigger className="sm:max-w-sm">
-              <SelectValue>
-                {(value: string) =>
-                  value === "payday"
-                    ? t("budgetPeriodPayday", { day: paydayDay })
-                    : t("budgetPeriodCalendar")
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="calendar">{t("budgetPeriodCalendar")}</SelectItem>
-              <SelectItem value="payday">{t("budgetPeriodPayday", { day: paydayDay })}</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-[11px] text-muted-foreground">{t("budgetPeriodHint")}</p>
-        </div>
       </div>
       <div className="mt-5 flex justify-end">
         <Button
           onClick={() =>
-            mutation.mutate({
-              monthsToSync: Number(months),
-              paydayDay: Number(paydayDay),
-              budgetPeriod,
-            })
+            mutation.mutate({ monthsToSync: Number(months) })
           }
           disabled={!dirty || mutation.isPending}
         >
@@ -310,9 +359,12 @@ function AutoSyncCard({
     >
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="auto-sync-toggle" className="text-sm font-medium">
-            {t("dailyAutoSync")}
-          </Label>
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor="auto-sync-toggle" className="text-sm font-medium">
+              {t("dailyAutoSync")}
+            </Label>
+            <HelpTip topic="autoSync" />
+          </div>
           <p className="text-[11px] text-muted-foreground">
             {t("runsInIsraelTime")}
           </p>

@@ -2,9 +2,13 @@
 
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { ChevronDown } from "lucide-react";
+import { useLocale } from "next-intl";
 import { cn } from "@/lib/utils";
 
-const Accordion = AccordionPrimitive.Root;
+/** Base UI writes dir="ltr" on the list by itself, which turned Hebrew questions around. */
+function Accordion(props: AccordionPrimitive.Root.Props) {
+  return <AccordionPrimitive.Root dir={useLocale() === "he" ? "rtl" : "ltr"} {...props} />;
+}
 
 function AccordionItem({
   className,

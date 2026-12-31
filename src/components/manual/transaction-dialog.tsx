@@ -30,6 +30,7 @@ import type { Locale } from "@/i18n/routing";
 import { FormError, ManualAccountDialog } from "./manual-account-dialog";
 import type { QuickAddRequest } from "./quick-add";
 import { useManualError } from "./use-manual-error";
+import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
 const TYPES: ManualTransactionType[] = ["expense", "income", "transfer"];
 /** Two rows of four, with the last tile opening the rest. */
@@ -324,11 +325,11 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
 
         {type === "transfer" ? (
           <div className="space-y-2">
-            <Field label={t("fromAccount")}>
+            <Field label={t("fromAccount")} help="transferFrom">
               <AccountSelect options={usable} value={from} onChange={setPickedFrom} onNewWallet={() => setWalletFor("from")} />
             </Field>
             <ArrowDown className="mx-auto size-4 text-muted-foreground" aria-hidden />
-            <Field label={t("toAccount")}>
+            <Field label={t("toAccount")} help="transferTo">
               <AccountSelect
                 options={usable.filter((o) => o.key !== from?.key)}
                 value={to}
@@ -339,7 +340,7 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
             {oneSided ? <p className="text-xs text-muted-foreground">{t("transferNeedsTwo")}</p> : null}
           </div>
         ) : (
-          <Field label={t("account")}>
+          <Field label={t("account")} help="txnAccount">
             <AccountSelect options={usable} value={from} onChange={setPickedFrom} onNewWallet={() => setWalletFor("from")} />
             {!edit && from && from.provider !== MANUAL_PROVIDER ? (
               <p className="text-xs text-muted-foreground">{from.isCard ? t("cardHint") : t("bankHint")}</p>
@@ -347,7 +348,7 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
           </Field>
         )}
 
-        <Field label={t("date")} htmlFor="quick-date">
+        <Field label={t("date")} help="txnDate" htmlFor="quick-date">
           <div className="flex gap-2">
             {[
               { day: today, label: t("today") },
@@ -371,7 +372,7 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
         </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t("description")} htmlFor="quick-description">
+          <Field label={t("description")} help="txnDescription" htmlFor="quick-description">
             <Input
               id="quick-description"
               value={description}
@@ -380,7 +381,7 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
-          <Field label={t("note")} htmlFor="quick-note">
+          <Field label={t("note")} help="txnNote" htmlFor="quick-note">
             <Input
               id="quick-note"
               value={note}
@@ -409,12 +410,15 @@ function TransactionForm({ request, onClose }: { request: QuickAddRequest; onClo
   );
 }
 
-function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
+function Field({ label, help, htmlFor, children }: { label: string; help: HelpTopic; htmlFor?: string; children: ReactNode }) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+          {label}
+        </Label>
+        <HelpTip topic={help} />
+      </div>
       {children}
     </div>
   );
