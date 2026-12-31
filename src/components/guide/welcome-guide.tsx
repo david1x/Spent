@@ -13,7 +13,7 @@ const KEY = "spent.welcome.done";
 const DELAY_MS = 700;
 const parseDone = (): boolean => true;
 
-/** True once the welcome window was read or closed in this browser. */
+/** True once the welcome window was read or closed, on any device. */
 export function useWelcomeDone(): boolean {
   return useStored(KEY, parseDone, false);
 }
@@ -26,7 +26,7 @@ const STEPS: { key: "hello" | "money" | "align" | "budgets" | "routine"; Icon: L
   { key: "routine", Icon: CalendarCheck },
 ];
 
-/** Five short screens on the best way to use the app, once per browser. The full guide is at /guide. */
+/** Five short screens on the best way to use the app, once. The full guide is at /guide. */
 export function WelcomeGuide() {
   const t = useTranslations("guide.welcome");
   const done = useWelcomeDone();

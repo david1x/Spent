@@ -22,6 +22,8 @@ import { LinkDialog, type LinkTarget } from "./link-dialog";
 import { FlowDialog, ValueDialog } from "./money-dialogs";
 import { NetWorthCard, SavedCard } from "./overview-cards";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AllAccounts, AmountButton } from "@/components/breakdown/breakdown";
+import { useAssetSources } from "./asset-sources";
 
 const STACK = "flex flex-col gap-4 md:gap-5 lg:gap-6";
 const TOP_ROW = "grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
@@ -53,7 +55,7 @@ export function SavingsPage() {
   const add = (purpose: AssetPurpose) => setDraft({ type: purpose === "savings" ? "savings" : "brokerage" });
 
   return (
-    <>
+    <AllAccounts>
       <PageHeader
         title={t("pageTitle")}
         actions={
@@ -104,7 +106,7 @@ export function SavingsPage() {
       <AssetDialog open={shown("edit") !== null} asset={shown("edit")} draft={{ type: "savings" }} onClose={close} />
       <AssetDialog open={draft !== null} asset={null} draft={draft ?? { type: "savings" }} onClose={() => setDraft(null)} />
       <LinkDialog target={link} onClose={() => setLink(null)} />
-    </>
+    </AllAccounts>
   );
 }
 
@@ -123,6 +125,7 @@ function Section({
 }) {
   const t = useTranslations("savings.section");
   const locale = useLocale() as Locale;
+  const from = useAssetSources();
   const assets = data.assets.filter((a) => a.purpose === purpose);
   const Icon = purpose === "savings" ? PiggyBank : TrendingUp;
   if (assets.length === 0 && readOnly) return null;
@@ -133,7 +136,9 @@ function Section({
         <HelpTip topic={purpose === "savings" ? "savingsAccounts" : "investmentAccounts"} className="self-center" />
         {assets.length > 1 ? (
           <span className="text-[13px] text-muted-foreground tabular-nums">
-            <bdi dir="ltr">{whole(purpose === "savings" ? data.totals.savings : data.totals.investments, locale)}</bdi>
+            <AmountButton of={() => from.purpose(data, purpose)}>
+              <bdi dir="ltr">{whole(purpose === "savings" ? data.totals.savings : data.totals.investments, locale)}</bdi>
+            </AmountButton>
           </span>
         ) : null}
       </div>

@@ -7,6 +7,8 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/components/query-provider";
+import { ChoicesProvider } from "@/components/choices-provider";
+import { getChoices } from "@/server/db/queries/choices";
 import { AccessProvider, type ClientAccess } from "@/components/access-provider";
 import { accessFor, isAuthEnabled, ownerName, SESSION_COOKIE } from "@/server/auth";
 import { dirFor, isLocale, defaultLocale } from "@/i18n/routing";
@@ -84,12 +86,14 @@ export default async function RootLayout({
         <I18nProvider locale={locale} messages={messages as Record<string, unknown>}>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
             <AccessProvider value={clientAccess}>
-              <QueryProvider>
-                <TooltipProvider>
-                  {children}
-                  <Toaster />
-                </TooltipProvider>
-              </QueryProvider>
+              <ChoicesProvider value={access ? getChoices(access) : null}>
+                <QueryProvider>
+                  <TooltipProvider>
+                    {children}
+                    <Toaster />
+                  </TooltipProvider>
+                </QueryProvider>
+              </ChoicesProvider>
             </AccessProvider>
           </ThemeProvider>
         </I18nProvider>

@@ -117,19 +117,27 @@ export function recentRefunds(rows: InsightRow[], keys: Map<string, string>, tod
 /** Bank and card fees, interest, and the like. Arnona and other taxes are not fees. */
 const FEE_PATTERN = /עמל|דמי כרטיס|דמי ניהול|דמי חבר|ריבית|fee\b|fees\b|commission|interest/i;
 
+export function isFee(r: InsightRow): boolean {
+  return r.categoryName === "Bank Fees" || FEE_PATTERN.test(r.description) || (r.memo !== null && FEE_PATTERN.test(r.memo));
+}
+
+export const isForeign = (r: InsightRow): boolean => r.counted && normalizeCurrency(r.originalCurrency) !== "ILS";
+
+/** The first day fees and foreign purchases are looked at. */
+export const feesSince = (today: string): string => addDays(today, -365);
+
 export function feesSummary(rows: InsightRow[], keys: Map<string, string>, today: string): FeesSummary {
-  const since = addDays(today, -365);
+  const since = feesSince(today);
   const lines = new Map<string, { merchant: string; total: number; count: number; lastDate: string }>();
   let foreignSpend = 0;
   let foreignCount = 0;
   for (const r of rows) {
     if (r.day < since || r.amount >= 0) continue;
-    if (r.counted && normalizeCurrency(r.originalCurrency) !== "ILS") {
+    if (isForeign(r)) {
       foreignSpend -= r.amount;
       foreignCount++;
     }
-    const isFee = r.categoryName === "Bank Fees" || FEE_PATTERN.test(r.description) || (r.memo !== null && FEE_PATTERN.test(r.memo));
-    if (!isFee) continue;
+    if (!isFee(r)) continue;
     const k = keys.get(r.description) ?? r.description;
     const line = lines.get(k) ?? { merchant: r.description, total: 0, count: 0, lastDate: r.day };
     line.total -= r.amount;

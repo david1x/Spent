@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Check, Wallet } from "lucide-react";
@@ -8,11 +7,51 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ProviderBadge } from "@/components/setup/provider-badge";
 import { listIntegrations } from "@/lib/api";
 import { BANK_PROVIDERS } from "@/lib/types";
-import { getActiveWorkspaceIdSync } from "@/lib/workspace-store";
-import { getScope, loadScope, setScope, subscribeScope } from "@/lib/scope-store";
+import { setScope, useScope } from "@/lib/scope-store";
 import { cn } from "@/lib/utils";
 
-const EMPTY: number[] = [];
+/** The banks a filter can pick from, and what is picked now. */
+function useScopeBanks() {
+  const queryClient = useQueryClient();
+  const scope = useScope();
+  const { data: integrations } = useQuery({ queryKey: ["integrations"], queryFn: listIntegrations });
+  const banks = (integrations ?? [])
+    .map((i) => ({ integration: i, info: BANK_PROVIDERS.find((p) => p.id === i.provider) }))
+    .filter((b) => b.info?.kind === "bank" && !b.integration.isAsset);
+  const apply = (next: number[]) => {
+    setScope(next);
+    void queryClient.invalidateQueries();
+  };
+  return { banks, scope, selected: banks.filter((b) => scope.includes(b.integration.id)), apply };
+}
+
+type ScopeBank = ReturnType<typeof useScopeBanks>["banks"][number];
+
+const nameOf = (b: ScopeBank) =>
+  b.integration.label && b.integration.label !== b.info?.name ? b.integration.label : (b.info?.name ?? b.integration.provider);
+
+/**
+ * On a phone the picker is only an icon, so a filter that's on says so in
+ * words: a forgotten one makes every total look wrong.
+ */
+export function ScopeStrip() {
+  const t = useTranslations("nav");
+  const { selected, apply } = useScopeBanks();
+  if (selected.length === 0) return null;
+  return (
+    <div className="flex items-center gap-2 border-t border-primary/20 bg-primary/10 px-3 py-1 text-[12.5px] sm:hidden">
+      <Wallet className="size-3.5 shrink-0 text-primary" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{t("scopeOnly", { banks: selected.map(nameOf).join(", ") })}</span>
+      <button
+        type="button"
+        onClick={() => apply([])}
+        className="-me-1.5 shrink-0 rounded-md px-1.5 py-1 font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {t("scopeShowAll")}
+      </button>
+    </div>
+  );
+}
 
 /**
  * Header picker for the budget scope: all accounts, or one or more bank
@@ -21,26 +60,10 @@ const EMPTY: number[] = [];
  */
 export function ScopePicker() {
   const t = useTranslations("nav");
-  const queryClient = useQueryClient();
-  const scope = useSyncExternalStore(subscribeScope, getScope, () => EMPTY);
-  const { data: integrations } = useQuery({ queryKey: ["integrations"], queryFn: listIntegrations });
-
-  // Apply the saved choice after hydration, then refetch with it.
-  useEffect(() => {
-    if (loadScope(getActiveWorkspaceIdSync())) void queryClient.invalidateQueries();
-  }, [queryClient]);
-
-  const banks = (integrations ?? [])
-    .map((i) => ({ integration: i, info: BANK_PROVIDERS.find((p) => p.id === i.provider) }))
-    .filter((b) => b.info?.kind === "bank" && !b.integration.isAsset);
+  const { banks, scope, selected, apply } = useScopeBanks();
   // A scope only makes sense once there's at least one bank to bundle cards under.
   if (banks.length === 0) return null;
 
-  const nameOf = (b: (typeof banks)[number]) =>
-    b.integration.label && b.integration.label !== b.info?.name
-      ? b.integration.label
-      : (b.info?.name ?? b.integration.provider);
-  const selected = banks.filter((b) => scope.includes(b.integration.id));
   const label =
     selected.length === 0
       ? t("scopeAll")
@@ -48,23 +71,18 @@ export function ScopePicker() {
         ? nameOf(selected[0])
         : t("scopeCount", { count: selected.length });
 
-  const apply = (next: number[]) => {
-    setScope(next);
-    void queryClient.invalidateQueries();
-  };
-
   return (
     <Popover>
       <PopoverTrigger
         className={cn(
           "inline-flex h-8 max-w-[11rem] items-center gap-1.5 rounded-lg border px-2.5 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-ring",
           selected.length > 0
-            ? "border-border bg-card text-foreground"
+            ? "border-primary/40 bg-primary/10 font-medium text-foreground"
             : "border-transparent text-muted-foreground hover:text-foreground"
         )}
         aria-label={t("scopeLabel", { scope: label })}
       >
-        <Wallet className="size-4 shrink-0" aria-hidden />
+        <Wallet className={cn("size-4 shrink-0", selected.length > 0 && "text-primary")} aria-hidden />
         <span className="truncate max-sm:sr-only">{label}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-1.5">

@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BudgetDetailSheet } from "./budget-detail-sheet";
 import { formatWhole } from "@/components/home/home-format";
 import { translateCategoryName } from "@/lib/i18n-data";
+import { AmountButton } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { UNCATEGORIZED_ID, type CategoryWithData } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { HelpTip } from "@/components/ui/help-tip";
@@ -258,6 +260,7 @@ export function SpendingSunburst({
 }: SpendingSunburstProps) {
   const t = useTranslations("dashboard");
   const locale = useLocale() as Locale;
+  const sources = useSources();
   const router = useRouter();
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -419,7 +422,6 @@ export function SpendingSunburst({
 
             <div
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
-              aria-hidden="true"
             >
               <div className="flex w-[46%] flex-col items-center text-center">
                 {active ? (
@@ -437,7 +439,9 @@ export function SpendingSunburst({
                 ) : (
                   <>
                     <span className="font-sans text-[1.75rem] font-semibold leading-tight tabular-nums tracking-tight sm:text-3xl">
-                      {formatWhole(periodTotal, locale)}
+                      <AmountButton className="pointer-events-auto" of={() => sources.spending({ from, to }, periodTotal)}>
+                        {formatWhole(periodTotal, locale)}
+                      </AmountButton>
                     </span>
                     <span className="mt-0.5 text-xs uppercase tracking-[0.14em] text-muted-foreground">
                       {t("sunburstSpent")}

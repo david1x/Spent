@@ -7,6 +7,8 @@ import { Check, CircleAlert, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/i18n/routing";
 import type { HomePaceStatus, HomeThisMonth } from "@/lib/types";
+import { AmountButton, type BreakdownSource, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { CardShell, CardAction } from "./card-shell";
 import { ChartTooltip, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import {
@@ -19,14 +21,11 @@ import {
   parseLocalDate,
 } from "./home-format";
 import { HelpTip } from "@/components/ui/help-tip";
+import { addDays } from "@/lib/period";
 
 interface Props {
   data: HomeThisMonth;
 }
-
-const bold = (chunks: ReactNode) => (
-  <b className="font-medium text-foreground tabular-nums">{chunks}</b>
-);
 
 export function ThisMonthCard({ data }: Props) {
   const t = useTranslations("home");
@@ -49,6 +48,39 @@ export function ThisMonthCard({ data }: Props) {
   const month = formatMonthName(data.periodStart, locale);
   const lastMonth = isPayCycle ? t("lastPayCycle") : formatMonthName(data.lastPeriodStart, locale);
   const periodOver = dayOfPeriod >= periodLength;
+  const sources = useSources();
+  const { t: tb } = sources;
+  const range = { from: data.periodStart, to: addDays(data.periodStart, periodLength - 1) };
+  const ofSpent = () => sources.spending(range, spent, { title: cardLabel, help: "monthSpent" });
+  const ofBudget = () => sources.target(range, budget, spent);
+  const ofExpected = () => sources.schedule(range, budget, spent, expectedByToday, tb("daysOf", { done: dayOfPeriod, all: periodLength }));
+  const ofLast = (last: number) => (): BreakdownSpec => ({
+    title: tb("difference"),
+    amount: Math.abs(spent - last),
+    lines: [
+      { key: "now", label: tb("thisPeriod"), amount: spent, open: ofSpent },
+      {
+        key: "then",
+        label: tb("samePeriodBefore"),
+        amount: last,
+        open: () =>
+          sources.spending(
+            { from: data.lastPeriodStart, to: addDays(data.lastPeriodStart, data.lastPeriodDays - 1) },
+            last,
+            { title: tb("samePeriodBefore") }
+          ),
+      },
+      sources.totalLine(Math.abs(spent - last), tb("difference")),
+    ],
+  });
+  const opens = (of: BreakdownSource) =>
+    function Amount(chunks: ReactNode) {
+      return (
+        <b className="font-medium text-foreground tabular-nums">
+          <AmountButton of={of}>{chunks}</AmountButton>
+        </b>
+      );
+    };
   const cardLabel = isPayCycle
     ? t("spentSinceDate", {
         date: parseLocalDate(data.periodStart).toLocaleDateString(
@@ -67,12 +99,14 @@ export function ThisMonthCard({ data }: Props) {
       <div className="flex flex-1 flex-col justify-between">
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3.5 gap-y-2">
           <span className="font-serif text-5xl leading-none tracking-[-0.025em] tabular-nums lining-nums md:text-[3.5rem]">
-            <span className="me-0.5 text-[0.6em] font-normal text-muted-foreground">₪</span>
-            {formatNumberWhole(spent, locale)}
+            <AmountButton of={ofSpent}>
+              <span className="me-0.5 text-[0.6em] font-normal text-muted-foreground">₪</span>
+              {formatNumberWhole(spent, locale)}
+            </AmountButton>
           </span>
           {hasBudget && (
             <span className="text-sm text-muted-foreground tabular-nums">
-              {t("ofBudget", { amount: formatWhole(budget, locale) })}
+              <AmountButton of={ofBudget}>{t("ofBudget", { amount: formatWhole(budget, locale) })}</AmountButton>
             </span>
           )}
           {paceStatus && <PacePill status={paceStatus} />}
@@ -99,7 +133,7 @@ export function ThisMonthCard({ data }: Props) {
               {t.rich("atThisPace", {
                 days: dayOfPeriod,
                 amount: formatWhole(projected, locale),
-                b: bold,
+                b: opens(() => sources.pace(range, spent, projected, { done: dayOfPeriod, all: periodLength })),
               })}
             </span>
           )}
@@ -116,7 +150,7 @@ export function ThisMonthCard({ data }: Props) {
     return t.rich(diff > 0 ? "underExpected" : "overExpected", {
       amount: formatWhole(diff, locale),
       day: dayOfPeriod,
-      b: bold,
+      b: opens(ofExpected),
     });
   }
 
@@ -129,7 +163,7 @@ export function ThisMonthCard({ data }: Props) {
       amount: formatWhole(diff, locale),
       days: data.lastPeriodDays,
       month: lastMonth,
-      b: bold,
+      b: opens(ofLast(last)),
     });
   }
 }

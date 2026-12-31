@@ -31,13 +31,13 @@ const TASK_LINKS: Record<TaskKey, string> = {
 
 const WEEKLY = ["sync", "review", "left"] as const;
 const MONTHLY = ["align", "compare", "ahead", "save", "values"] as const;
-const QUESTIONS = ["bankDiffers", "byBill", "salary", "refund", "oneTime", "spread", "split", "cash", "savings", "pension", "file", "names", "transfers", "phone", "notify", "backup"] as const;
+const QUESTIONS = ["bankDiffers", "whatsIn", "devices", "byBill", "salary", "refund", "oneTime", "spread", "split", "cash", "savings", "pension", "file", "names", "transfers", "phone", "notify", "backup"] as const;
 
 /** How to get the most out of the app: what to set up (with what's already done), a routine, and answers. */
 export function GuidePage() {
   const t = useTranslations("guide");
   const home = useQuery({ queryKey: ["home"], queryFn: getHome });
-  const cash = useQuery({ queryKey: ["cash"], queryFn: getCash });
+  const cash = useQuery({ queryKey: ["cash"], queryFn: () => getCash() });
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const budgets = useQuery({ queryKey: ["budgets"], queryFn: getBudgets });
   const auth = useQuery({ queryKey: ["auth-status"], queryFn: getAuthStatus });

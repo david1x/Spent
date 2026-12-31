@@ -14,8 +14,9 @@ import { accessFor, isAuthEnforced, SESSION_COOKIE, type Access } from "@/server
  *    API calls get a 401.
  *
  * 3. People the owner shared with (viewers): only the pages and read-only
- *    API calls listed below, only in the workspaces shared with them. The one
- *    thing they can write is a category suggestion for the owner to approve.
+ *    API calls listed below, only in the workspaces shared with them. All
+ *    they can write is a category suggestion for the owner to approve, and
+ *    what they chose to look at.
  *    Anything not listed is closed to them, so a new route starts out closed.
  */
 
@@ -52,11 +53,13 @@ const VIEWER_READS: RegExp[] = [
   /^\/api\/activity$/,
   /^\/api\/assets$/,
   /^\/api\/bills$/,
+  /^\/api\/breakdown$/,
   /^\/api\/budgets$/,
   /^\/api\/cash$/,
   /^\/api\/cards\/moved-in$/,
   /^\/api\/accounts(\/matches)?$/,
   /^\/api\/categories$/,
+  /^\/api\/choices$/,
   /^\/api\/categories\/\d+\/detail$/,
   /^\/api\/category-requests$/,
   /^\/api\/data-version$/,
@@ -84,12 +87,14 @@ const VIEWER_WRITES: [method: string, path: RegExp][] = [
   ["PATCH", /^\/api\/auth\/keys$/],
   ["DELETE", /^\/api\/auth\/keys$/],
   ["POST", /^\/api\/auth\/(account|password)$/],
+  // Their own, never the owner's.
+  ["PUT", /^\/api\/choices$/],
   ["POST", /^\/api\/category-requests$/],
   ["DELETE", /^\/api\/category-requests$/],
 ];
 
 /** API calls that don't read or write workspace data, so need no workspace. */
-const WORKSPACE_FREE: RegExp[] = [/^\/api\/auth\//, /^\/api\/workspaces$/, /^\/api\/data-version$/];
+const WORKSPACE_FREE: RegExp[] = [/^\/api\/auth\//, /^\/api\/workspaces$/, /^\/api\/data-version$/, /^\/api\/choices$/];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));

@@ -3,7 +3,7 @@
 import { insightGroup, type Insight, type InsightType } from "./insights-types";
 import { readStored, useStored, writeStored } from "./stored";
 
-/** The one finding shown when the app opens, and the choice to have none. Kept in this browser. */
+/** The one finding shown when the app opens, and the choice to have none. */
 const ON_KEY = "spent.insightPopup.on";
 const LAST_KEY = "spent.insightPopup.last";
 const SEEN_KEY = "spent.insightPopup.seen";
@@ -46,7 +46,7 @@ export function markPopupShown(insight: Insight): void {
 const NOT_NEWS = new Set<InsightType>(["budget_suggest", "merchant_merge", "fees", "refund", "new_recurring", "installments_ending", "asset_stale", "saved_share"]);
 const MIN_SCORE = 250;
 
-/** The most telling finding this browser hasn't popped up yet. */
+/** The most telling finding that hasn't popped up yet. */
 export function pickPopup(feed: Insight[]): Insight | null {
   const old = new Set(seen());
   const fresh = feed.filter((i) => !NOT_NEWS.has(i.type) && i.score >= MIN_SCORE && !old.has(i.id));

@@ -33,6 +33,7 @@ import type { ImportLayout } from "./import-file";
 import type { InsightsPayload, RecurringCadence } from "./insights-types";
 import type { BillCycleDetail, BillsOverview } from "@/lib/bill-types";
 import type { CashStatus } from "./cash-types";
+import type { BreakdownQuery, BreakdownRows } from "./breakdown-types";
 import type { NotifyErrorCode, NotifyOptions, NotifySettings } from "./notify-types";
 import { getActiveWorkspaceIdSync } from "./workspace-store";
 import { AuthApiError } from "./auth-api";
@@ -280,7 +281,7 @@ export function getTransactionsSummary(params: {
   return fetchJSON<TransactionsSummary>(`/api/transactions/summary?${sp}`);
 }
 
-export function getTransactions(params: {
+export interface TransactionListQuery {
   from?: string;
   to?: string;
   search?: string;
@@ -301,7 +302,9 @@ export function getTransactions(params: {
   review?: boolean;
   /** Read from/to as the day of purchase, even when months close on the card bill. */
   dates?: "purchase";
-}) {
+}
+
+export function transactionListQuery(params: TransactionListQuery): URLSearchParams {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value === undefined) return;
@@ -318,11 +321,15 @@ export function getTransactions(params: {
     }
     searchParams.set(key, String(value));
   });
+  return searchParams;
+}
+
+export function getTransactions(params: TransactionListQuery) {
   return fetchJSON<{
     transactions: TransactionWithCategory[];
     total: number;
     aggregates?: TransactionListAggregates;
-  }>(`/api/transactions?${searchParams}`);
+  }>(`/api/transactions?${transactionListQuery(params)}`);
 }
 
 export function setTransactionKind(id: number, kind: TransactionKind) {
@@ -490,8 +497,11 @@ export function getHome() {
   return fetchJSON<HomePayload>(`/api/home`);
 }
 
-export function getCash() {
-  return fetchJSON<CashStatus>(`/api/cash`);
+/** Every account, even while the totals are narrowed to some of them. */
+const ALL_ACCOUNTS: RequestInit = { headers: { "x-spent-scope": "" } };
+
+export function getCash({ allAccounts = false } = {}) {
+  return fetchJSON<CashStatus>(`/api/cash`, allAccounts ? ALL_ACCOUNTS : undefined);
 }
 
 export function getBills() {
@@ -500,6 +510,13 @@ export function getBills() {
 
 export function getBillDetail(cycle: string) {
   return fetchJSON<BillCycleDetail>(`/api/bills?${new URLSearchParams({ cycle })}`);
+}
+
+/** The transactions behind a number on screen. */
+export function getBreakdown(query: BreakdownQuery, allAccounts = false) {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined) sp.set(key, String(value));
+  return fetchJSON<BreakdownRows>(`/api/breakdown?${sp}`, allAccounts ? ALL_ACCOUNTS : undefined);
 }
 
 export function getActivity() {

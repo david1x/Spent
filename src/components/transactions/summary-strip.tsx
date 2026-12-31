@@ -16,12 +16,15 @@ import { cn } from "@/lib/utils";
 import type { TransactionListAggregates } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountButton } from "@/components/breakdown/breakdown";
 
 export const INCOME_INK =
   "color-mix(in oklab, var(--status-on-track) 70%, var(--foreground))";
 
 interface SummaryStripProps {
   aggregates?: TransactionListAggregates;
+  /** The list's filters, so a total can say what it adds up. */
+  list: string;
   loading: boolean;
   pendingReviewCount: number;
   uncategorizedCount: number;
@@ -31,6 +34,7 @@ interface SummaryStripProps {
 /** One line of totals for the filtered list, plus the review queue entry point. */
 export function SummaryStrip({
   aggregates,
+  list,
   loading,
   pendingReviewCount,
   uncategorizedCount,
@@ -58,7 +62,9 @@ export function SummaryStrip({
           <span>
             {t("summarySpent")}{" "}
             <b className="font-semibold tabular-nums text-foreground">
-              {formatCurrency(aggregates.spent, "ILS", locale)}
+              <AmountButton of={{ title: t("summarySpent"), amount: aggregates.spent, help: "sumSpent", rows: { of: "listSpent", list } }}>
+                {formatCurrency(aggregates.spent, "ILS", locale)}
+              </AmountButton>
             </b>{" "}
             <HelpTip topic="sumSpent" className="align-[-3px]" />
           </span>
@@ -69,7 +75,9 @@ export function SummaryStrip({
                 className="font-semibold tabular-nums"
                 style={{ color: INCOME_INK }}
               >
-                <bdi>+{formatCurrency(aggregates.income, "ILS", locale)}</bdi>
+                <AmountButton of={{ title: t("summaryIn"), amount: aggregates.income, help: "sumIn", rows: { of: "listIncome", list } }}>
+                  <bdi>+{formatCurrency(aggregates.income, "ILS", locale)}</bdi>
+                </AmountButton>
               </b>{" "}
               <HelpTip topic="sumIn" className="align-[-3px]" />
             </span>
@@ -78,7 +86,9 @@ export function SummaryStrip({
             <span>
               {t("summaryNotCounted")}{" "}
               <b className="font-semibold tabular-nums text-foreground">
-                {formatCurrency(aggregates.notCounted, "ILS", locale)}
+                <AmountButton of={{ title: t("summaryNotCounted"), amount: aggregates.notCounted, help: "notCounted", rows: { of: "listNotCounted", list } }}>
+                  {formatCurrency(aggregates.notCounted, "ILS", locale)}
+                </AmountButton>
               </b>{" "}
               <HelpTip topic="notCounted" className="align-[-3px]" />
             </span>

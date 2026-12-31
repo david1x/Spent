@@ -155,7 +155,9 @@ export function setViewerWorkspaces(viewerId: number, workspaceIds: unknown): nu
 
 /** Removes the person, their sign-in and every browser they're signed in on. */
 export function removeViewer(viewerId: number): boolean {
-  return getDb().prepare("DELETE FROM viewers WHERE id = ?").run(viewerId).changes > 0;
+  const db = getDb();
+  db.prepare("DELETE FROM view_choices WHERE viewer_id = ?").run(viewerId);
+  return db.prepare("DELETE FROM viewers WHERE id = ?").run(viewerId).changes > 0;
 }
 
 /** Signs a viewer out everywhere without removing them. */

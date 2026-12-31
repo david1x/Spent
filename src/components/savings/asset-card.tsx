@@ -10,7 +10,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { accountTailText } from "@/lib/account-tail";
 import type { Asset, AssetGoal } from "@/lib/assets-types";
 import { translateProviderName } from "@/lib/i18n-data";
+import { AmountButton } from "@/components/breakdown/breakdown";
 import { cn } from "@/lib/utils";
+import { useAssetSources } from "./asset-sources";
 import { ASSET_ICONS, dayText, monthText, PURPOSE_COLOR, signed, whole } from "./asset-format";
 
 export interface AssetActions {
@@ -42,6 +44,7 @@ export function AssetCard({ asset, actions }: { asset: Asset; actions: AssetActi
   const Icon = ASSET_ICONS[asset.type];
   const color = PURPOSE_COLOR[asset.purpose];
   const byHand = asset.source === "manual";
+  const from = useAssetSources();
 
   return (
     <article className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4.5 shadow-(--card-shadow)">
@@ -91,7 +94,9 @@ export function AssetCard({ asset, actions }: { asset: Asset; actions: AssetActi
       </div>
 
       <div className="mt-4 font-serif text-[1.875rem] leading-none tabular-nums">
-        <bdi dir="ltr">{whole(asset.value, locale)}</bdi>
+        <AmountButton of={() => from.value(asset)}>
+          <bdi dir="ltr">{whole(asset.value, locale)}</bdi>
+        </AmountButton>
       </div>
       <Growth asset={asset} />
 
@@ -125,24 +130,37 @@ function Growth({ asset }: { asset: Asset }) {
   const t = useTranslations("savings.card");
   const locale = useLocale() as Locale;
   const { gain, putIn, gainRate, monthly } = asset;
+  const from = useAssetSources();
   const line = "mt-2 text-[12.5px] text-muted-foreground";
   if (gain === null || putIn === null) return <p className={line}>{t("reported", { date: dayText(asset.valueDay, locale) })}</p>;
   return (
     <div className={cn(line, "space-y-0.5")}>
       {Math.abs(gain) >= 1 ? (
         <p>
-          {t("putIn", { amount: whole(putIn, locale) })}
+          {t.rich("putIn", {
+            amount: whole(putIn, locale),
+            a: (chunks) => <AmountButton of={() => from.putIn(asset)}>{chunks}</AmountButton>,
+          })}
           {" · "}
           <span className={cn("font-medium", gain > 0 ? "text-primary" : "text-status-over")}>
             {t(gain > 0 ? "gain" : "loss")}{" "}
-            <bdi dir="ltr" className="tabular-nums">
-              {signed(gain, locale)}
-              {gainRate !== null && Math.abs(gainRate) >= 0.0005 ? ` (${(Math.abs(gainRate) * 100).toFixed(1)}%)` : ""}
-            </bdi>
+            <AmountButton of={() => from.gain(asset)}>
+              <bdi dir="ltr" className="tabular-nums">
+                {signed(gain, locale)}
+                {gainRate !== null && Math.abs(gainRate) >= 0.0005 ? ` (${(Math.abs(gainRate) * 100).toFixed(1)}%)` : ""}
+              </bdi>
+            </AmountButton>
           </span>
         </p>
       ) : null}
-      {monthly >= 1 ? <p>{t("monthly", { amount: whole(monthly, locale) })}</p> : null}
+      {monthly >= 1 ? (
+        <p>
+          {t.rich("monthly", {
+            amount: whole(monthly, locale),
+            a: (chunks) => <AmountButton of={() => from.monthly(asset)}>{chunks}</AmountButton>,
+          })}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -338,6 +338,8 @@ export const UNCATEGORIZED_ID = 0;
 /** Spend in one top-level category (parent rollup or standalone leaf), now vs before. */
 export interface CategoryChange {
   categoryId: number;
+  /** It and the categories under it. Empty for spending with no category. */
+  ids: number[];
   name: string;
   color: string;
   current: number;
@@ -463,6 +465,8 @@ export interface HomeThisMonth {
 }
 
 export interface HomeCashFlow {
+  from: string;
+  to: string;
   income: number;
   expenses: number;
   /** Moved to savings and investments, less what came back. */

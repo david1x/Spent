@@ -1256,5 +1256,6 @@ export function disableAuth(password: string, client: ClientInfo): void {
     db.prepare("DELETE FROM security_keys").run();
     db.prepare("DELETE FROM share_invites").run();
     db.prepare("DELETE FROM viewers").run();
+    db.prepare("DELETE FROM view_choices WHERE viewer_id <> 0").run();
   })();
 }

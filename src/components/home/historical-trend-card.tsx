@@ -8,6 +8,8 @@ import type { Locale } from "@/i18n/routing";
 import type { HomeHistoricalTrendPoint } from "@/lib/types";
 import { ChartTooltip, ExpandableChart, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import { cn } from "@/lib/utils";
+import { AmountButton } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { CardShell } from "./card-shell";
 import { formatK, formatMonthName, formatWhole } from "./home-format";
 import { useElementWidth } from "./use-element-width";
@@ -38,6 +40,15 @@ export function HistoricalTrendCard({ data, budget, projected }: Props) {
   const current = data.find((d) => d.isCurrent) ?? null;
   const forecast =
     current && projected != null && projected > current.total + 0.5 ? projected : null;
+  const sources = useSources();
+  const ofAverage = () =>
+    sources.months(
+      t("averageMonth"),
+      average ?? 0,
+      past.map((d) => ({ from: d.from, to: d.to, amount: d.total - d.oneTime, label: formatMonthName(d.month, locale) })),
+      { note: sources.t("averageNoteOneTime") }
+    );
+  const ofForecast = current && forecast != null ? () => sources.pace(current, current.total, forecast) : null;
   const currentName = current ? formatMonthName(current.month, locale, "short") : "";
 
   return (
@@ -51,16 +62,17 @@ export function HistoricalTrendCard({ data, budget, projected }: Props) {
           <div className="mb-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             {average != null && (
               <span className="font-serif text-[1.625rem] leading-none tabular-nums">
-                {formatWhole(average, locale)}
+                <AmountButton of={ofAverage}>{formatWhole(average, locale)}</AmountButton>
               </span>
             )}
             <span className="text-[12.5px] text-muted-foreground">
               {average != null && t("averageMonth")}
               {average != null && forecast != null && " · "}
               {forecast != null &&
-                t("monthOnPaceFor", {
+                t.rich("monthOnPaceFor", {
                   month: currentName,
                   amount: formatWhole(forecast, locale),
+                  a: (chunks) => <AmountButton of={ofForecast}>{chunks}</AmountButton>,
                 })}
             </span>
           </div>
@@ -182,6 +194,7 @@ function ExpandedTrend({
   const tc = useTranslations("charts");
   const locale = useLocale() as Locale;
   const router = useRouter();
+  const sources = useSources();
   return (
     <div className="space-y-5">
       <InteractiveChart
@@ -208,7 +221,9 @@ function ExpandedTrend({
               <tr key={d.month} className={cn(d.isCurrent && "font-medium")}>
                 <td className="py-2">{formatMonthName(d.month, locale)}</td>
                 <td className="py-2 text-end tabular-nums">
-                  <bdi dir="ltr">{formatWhole(d.total, locale)}</bdi>
+                  <AmountButton of={d.total !== 0 ? () => sources.spending(d, d.total, { title: formatMonthName(d.month, locale) }) : null}>
+                    <bdi dir="ltr">{formatWhole(d.total, locale)}</bdi>
+                  </AmountButton>
                 </td>
                 <td className="py-2 text-end text-muted-foreground tabular-nums">
                   {diff === null ? "–" : <bdi dir="ltr">{`${diff >= 0 ? "+" : "−"}${Math.abs(Math.round(diff * 100))}%`}</bdi>}

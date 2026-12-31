@@ -12,6 +12,7 @@ import { scopeSql } from "../lib/scope";
 import { CREDIT_CARD_PAYMENT_PATTERNS } from "../lib/transfers";
 import { getIncomeTotal, getPeriodTotal } from "../db/queries/transactions";
 import { billCycleEnd, periodContaining, periodRange, shiftPeriod, toISODay } from "@/lib/period";
+import type { CyclePart } from "@/lib/breakdown-types";
 import type { CashAccount, CashCycle, CashEvent, CashLeft, CashStatus, NextIncome } from "@/lib/cash-types";
 import { type InsightRow, loadInsightRows } from "./data";
 import { buildMerchantKeys } from "./merchant";
@@ -172,7 +173,9 @@ function buildLeft(
 
 const byDate = (a: CashEvent, b: CashEvent) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount);
 
-type MoveKind = "income" | "spending" | "saving" | "card_bill" | "other";
+type MoveKind = CyclePart;
+
+type BalanceKey = Pick<CashAccount, "credentialId" | "accountNumber" | "savings">;
 
 interface Move {
   id: number;
@@ -186,7 +189,7 @@ interface Move {
  * aside, and what it was. Rows of an account without a balance are left out:
  * they never touched the number being explained.
  */
-function accountMoves(workspaceId: number, accounts: CashAccount[], from: string, to: string): Move[] {
+function accountMoves(workspaceId: number, accounts: BalanceKey[], from: string, to: string): Move[] {
   const known = new Set(accounts.filter((a) => !a.savings).map((a) => `${a.credentialId}|${a.accountNumber}`));
   const db = getDb();
   const hasCards =
@@ -239,7 +242,7 @@ function unpaidStatements(statements: Statement[], today: string, base: number |
       estimated: s.open,
       ...(s.date < today ? { late: true } : {}),
       ...(base === null ? {} : { billMonth: statementCycle(s, base) }),
-      card: { credentialId: s.credentialId, accountNumber: s.accountNumber, count: s.count, open: s.open },
+      card: { credentialId: s.credentialId, accountNumber: s.accountNumber, count: s.count, open: s.open, immediate: s.immediate },
     }));
 }
 
@@ -263,16 +266,8 @@ function buildCycle(
     today: string;
   }
 ): CashCycle {
-  const paidIn = new Map<number, string>();
-  for (const s of at.statements) for (const id of s.debitIds) paidIn.set(id, statementCycle(s, at.base));
-
   const sums: Record<MoveKind, number> = { income: 0, spending: 0, saving: 0, card_bill: 0, other: 0 };
-  for (const m of accountMoves(workspaceId, accounts, at.periodStart, at.today)) {
-    const bill = paidIn.get(m.id) ?? (m.kind === "card_bill" ? billCycleEnd(m.day, at.base) : null);
-    // Last month's bill, charged a few days late: already part of what was carried in.
-    if (bill !== null && bill < at.periodStart) continue;
-    sums[bill !== null ? "card_bill" : m.kind] += m.amount;
-  }
+  for (const m of cycleMoves(workspaceId, accounts, at)) sums[m.kind] += m.amount;
   const previous = at.events.filter((e) => e.billMonth !== undefined && e.billMonth < at.periodStart);
   const current = at.events.filter((e) => !previous.includes(e));
   const due = (kind: CashEvent["kind"]) => round2(current.filter((e) => e.kind === kind).reduce((s, e) => s + e.amount, 0));
@@ -305,6 +300,76 @@ function buildCycle(
     morePurchases: more.purchases,
     usualLeft: round2(left - more.installments - (more.purchases ?? 0)),
   };
+}
+
+/** What moved the accounts in this billing month, each under the line of the equation it belongs to. */
+function cycleMoves(
+  workspaceId: number,
+  accounts: BalanceKey[],
+  at: { base: number; statements: Statement[]; periodStart: string; today: string }
+): Move[] {
+  const paidIn = new Map<number, string>();
+  for (const s of at.statements) for (const id of s.debitIds) paidIn.set(id, statementCycle(s, at.base));
+  const out: Move[] = [];
+  for (const m of accountMoves(workspaceId, accounts, at.periodStart, at.today)) {
+    const bill = paidIn.get(m.id) ?? (m.kind === "card_bill" ? billCycleEnd(m.day, at.base) : null);
+    // Last month's bill, charged a few days late: already part of what was carried in.
+    if (bill !== null && bill < at.periodStart) continue;
+    out.push(bill !== null ? { ...m, kind: "card_bill" } : m);
+  }
+  return out;
+}
+
+/** The rows behind one line of `cycle`, signed as they moved the accounts. */
+export function cycleRows(workspaceId: number, kind: MoveKind, now = new Date()): { id: number; amount: number }[] {
+  const base = getBillingBase(workspaceId);
+  if (base === null) return [];
+  const today = toISODay(now);
+  const periodStart = toISODay(periodContaining(now, getPeriodStartDay(workspaceId)).start);
+  const statements = loadStatements(workspaceId, today, addDays(today, -STATEMENT_DAYS));
+  return cycleMoves(workspaceId, listAccountBalances(workspaceId), { base, statements, periodStart, today }).filter(
+    (m) => m.kind === kind
+  );
+}
+
+/**
+ * The rows behind `left.other`: each one that moved the money by something
+ * else than what this period's income, spending and savings say.
+ */
+export function leftOtherRows(workspaceId: number, now = new Date()): { id: number; amount: number; moved: boolean }[] {
+  const db = getDb();
+  const today = toISODay(now);
+  const from = toISODay(periodContaining(now, getPeriodStartDay(workspaceId)).start);
+  const moved = new Map<number, number>();
+  const add = (map: Map<number, number>, id: number, amount: number) => map.set(id, (map.get(id) ?? 0) + amount);
+  for (const m of accountMoves(workspaceId, listAccountBalances(workspaceId), from, today)) {
+    if (m.kind !== "card_bill") add(moved, m.id, m.amount);
+  }
+  const amounts = (sql: string) => db.prepare(sql).all(workspaceId, from, today) as { id: number; amount: number }[];
+  for (const r of amounts(
+    `SELECT t.id, t.charged_amount AS amount FROM transactions t
+     WHERE t.workspace_id = ? AND date(t.date, 'localtime') BETWEEN ? AND ? AND ${scopeSql("t")} AND ${ON_CARD_SQL}`
+  )) {
+    add(moved, r.id, r.amount);
+  }
+  const said = new Map<number, number>();
+  for (const r of amounts(
+    `SELECT id, charged_amount AS amount FROM spend_rows
+     WHERE workspace_id = ? AND date(date, 'localtime') BETWEEN ? AND ? AND status = 'completed'
+       AND kind IN ('income', 'expense') AND ${countedSql()}`
+  )) {
+    add(said, r.id, r.amount);
+  }
+  for (const r of amounts(
+    `SELECT t.id, t.charged_amount AS amount FROM transactions t
+     WHERE t.workspace_id = ? AND date(t.date, 'localtime') BETWEEN ? AND ? AND t.status = 'completed'
+       AND ${savingSideSql("t")} AND ${scopeSql("t")}`
+  )) {
+    add(said, r.id, r.amount);
+  }
+  return [...new Set([...moved.keys(), ...said.keys()])]
+    .map((id) => ({ id, amount: (moved.get(id) ?? 0) - (said.get(id) ?? 0), moved: moved.has(id) }))
+    .filter((r) => Math.abs(r.amount) >= 0.005);
 }
 
 /** Past months looked at for what usually still joins a bill. */

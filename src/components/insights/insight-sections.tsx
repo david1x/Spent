@@ -43,6 +43,8 @@ import { CardShell } from "@/components/home/card-shell";
 import { INCOME_INK } from "@/components/transactions/summary-strip";
 import { bcpFor, parseLocalDate } from "@/components/home/home-format";
 import { cn } from "@/lib/utils";
+import { AmountButton, type BreakdownSource } from "@/components/breakdown/breakdown";
+import { useInsightSources } from "./insight-sources";
 import { cadenceLabel, day, isolate, money } from "./insight-format";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
@@ -61,10 +63,20 @@ export function UpcomingCard({ items }: { items: UpcomingCharge[] }) {
   const locale = useLocale() as Locale;
   const byDate = new Map<string, UpcomingCharge[]>();
   for (const i of items) byDate.set(i.date, [...(byDate.get(i.date) ?? []), i]);
-  const outgoing = items.filter((i) => i.kind !== "income" && i.kind !== "card_bill").reduce((s, i) => s + i.amount, 0);
+  const from = useInsightSources();
+  const going = items.filter((i) => i.kind !== "income" && i.kind !== "card_bill");
+  const outgoing = going.reduce((s, i) => s + i.amount, 0);
 
   return (
-    <CardShell label={t("upcoming.label")} help="upcomingDays" action={items.length > 0 ? t("upcoming.total", { amount: money(outgoing, locale) }) : undefined}>
+    <CardShell label={t("upcoming.label")} help="upcomingDays" action={
+        items.length > 0
+          ? t.rich("upcoming.total", {
+              amount: money(outgoing, locale),
+              a: (c) => <AmountButton of={going.length > 0 ? () => from.upcoming(going, outgoing) : null}>{c}</AmountButton>,
+            })
+          : undefined
+      }
+    >
       {items.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("upcoming.empty")}</p>
       ) : (
@@ -92,11 +104,13 @@ export function UpcomingCard({ items }: { items: UpcomingCharge[] }) {
                         className="w-[5.5rem] shrink-0 text-end font-medium tabular-nums"
                         style={i.kind === "income" ? { color: INCOME_INK } : undefined}
                       >
-                        <bdi>
-                          {i.estimated ? "≈ " : ""}
-                          {i.kind === "income" ? "+" : ""}
-                          {money(i.amount, locale)}
-                        </bdi>
+                        <AmountButton of={() => from.charge(i)}>
+                          <bdi>
+                            {i.estimated ? "≈ " : ""}
+                            {i.kind === "income" ? "+" : ""}
+                            {money(i.amount, locale)}
+                          </bdi>
+                        </AmountButton>
                       </span>
                     </li>
                   ))}
@@ -231,10 +245,23 @@ function RecurringMenu({ s }: { s: RecurringSeries }) {
 
 function AmountCell({ s }: { s: RecurringSeries }) {
   const locale = useLocale() as Locale;
+  const from = useInsightSources();
   return (
-    <bdi dir="ltr">
-      {s.variable ? `${money(s.min, locale)}–${money(s.max, locale)}` : money(s.typical, locale)}
-    </bdi>
+    <AmountButton of={() => from.series(s)}>
+      <bdi dir="ltr">
+        {s.variable ? `${money(s.min, locale)}–${money(s.max, locale)}` : money(s.typical, locale)}
+      </bdi>
+    </AmountButton>
+  );
+}
+
+function AnnualCell({ s }: { s: RecurringSeries }) {
+  const locale = useLocale() as Locale;
+  const from = useInsightSources();
+  return (
+    <AmountButton of={() => from.annual(s)}>
+      <bdi dir="ltr">{money(s.annual, locale)}</bdi>
+    </AmountButton>
   );
 }
 
@@ -244,9 +271,9 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
   const groups: Group[] = ["subscriptions", "bills", "income", "transfers", "cancelled"];
-  const yearlyOut = series
-    .filter((s) => s.direction === "expense" && s.counted && !s.cancelledAt)
-    .reduce((sum, s) => sum + s.annual, 0);
+  const from = useInsightSources();
+  const paid = series.filter((s) => s.direction === "expense" && s.counted && !s.cancelledAt);
+  const yearlyOut = paid.reduce((sum, s) => sum + s.annual, 0);
   const cadenceLine = (s: RecurringSeries) =>
     s.userCadence ? t("recurring.cadenceSetByYou", { cadence: cadenceLabel(s.cadence, t) }) : cadenceLabel(s.cadence, t);
   const nextCell = (s: RecurringSeries) => (s.cancelledAt ? "–" : day(s.nextExpected, locale));
@@ -255,7 +282,14 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
     <CardShell
       label={t("recurring.label")}
       help="recurring"
-      action={series.length > 0 ? t("recurring.yearly", { amount: money(yearlyOut, locale) }) : undefined}
+      action={
+        series.length > 0
+          ? t.rich("recurring.yearly", {
+              amount: money(yearlyOut, locale),
+              a: (c) => <AmountButton of={paid.length > 0 ? () => from.yearly(paid, from.t("yearly"), yearlyOut) : null}>{c}</AmountButton>,
+            })
+          : undefined
+      }
     >
       {series.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t("recurring.empty")}</p>
@@ -265,14 +299,16 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
             const list = series.filter((s) => groupOf(s) === g);
             if (list.length === 0) return null;
             const groupYearly = list.reduce((sum, x) => sum + x.annual, 0);
+            const groupName = t(`recurring.group.${g}` as "recurring.group.subscriptions");
+            const a = (c: React.ReactNode) => <AmountButton of={() => from.yearly(list, groupName, groupYearly)}>{c}</AmountButton>;
             return (
               <section key={g}>
                 <h4 className="mb-1 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-muted-foreground">
-                  <span>{t(`recurring.group.${g}` as "recurring.group.subscriptions")}</span>
+                  <span>{groupName}</span>
                   <span className="font-normal tabular-nums">
                     {g === "cancelled"
-                      ? t("recurring.cancelledSaves", { amount: money(groupYearly, locale) })
-                      : t("recurring.groupYearly", { amount: money(groupYearly, locale) })}
+                      ? t.rich("recurring.cancelledSaves", { amount: money(groupYearly, locale), a })
+                      : t.rich("recurring.groupYearly", { amount: money(groupYearly, locale), a })}
                   </span>
                 </h4>
                 <ul className="divide-y divide-border sm:hidden">
@@ -301,7 +337,7 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
                       </div>
                       <div className="shrink-0 text-end">
                         <div className="font-medium tabular-nums">
-                          <bdi dir="ltr">{money(s.annual, locale)}</bdi>
+                          <AnnualCell s={s} />
                         </div>
                         <div className="text-[11.5px] text-muted-foreground">{t("recurring.perYear")}</div>
                       </div>
@@ -354,7 +390,7 @@ export function RecurringCard({ series }: { series: RecurringSeries[] }) {
                             <div className="truncate text-[11.5px] text-muted-foreground">{cadenceLine(s)}</div>
                           </td>
                           <td className="py-2 pe-3 text-end font-medium whitespace-nowrap tabular-nums">
-                            <bdi dir="ltr">{money(s.annual, locale)}</bdi>
+                            <AnnualCell s={s} />
                             <div className="text-[11.5px] font-normal text-muted-foreground">{t("recurring.perYear")}</div>
                           </td>
                           <td className="py-2 pe-3 text-end whitespace-nowrap text-muted-foreground tabular-nums">{nextCell(s)}</td>
@@ -384,14 +420,16 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
   const t = useTranslations("insights");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
+  const from = useInsightSources().recap(recap);
+  const { merchant } = useInsightSources();
   const diff = recap.typical !== null && recap.typical > 0 ? recap.spent / recap.typical - 1 : null;
 
   return (
     <CardShell label={t("recap.label", { from: day(recap.periodStart, locale), to: day(recap.periodEnd, locale) })} help="recap">
       <div className="grid grid-cols-3 gap-3">
-        <Stat label={t("recap.spent")} value={money(recap.spent, locale)} sub={diff !== null ? t("recap.vsTypical", { pct: `${diff >= 0 ? "+" : "−"}${Math.abs(Math.round(diff * 100))}%` }) : undefined} />
-        <Stat label={t("recap.income")} value={money(recap.income, locale)} />
-        <Stat label={t("recap.net")} help="recapNet" value={`${recap.net < 0 ? "−" : "+"}${money(Math.abs(recap.net), locale)}`} />
+        <Stat label={t("recap.spent")} value={money(recap.spent, locale)} of={from.spent} sub={diff !== null ? t("recap.vsTypical", { pct: `${diff >= 0 ? "+" : "−"}${Math.abs(Math.round(diff * 100))}%` }) : undefined} />
+        <Stat label={t("recap.income")} value={money(recap.income, locale)} of={from.income} />
+        <Stat label={t("recap.net")} help="recapNet" value={`${recap.net < 0 ? "−" : "+"}${money(Math.abs(recap.net), locale)}`} of={from.net} />
       </div>
       {recap.drivers.length > 0 ? (
         <>
@@ -402,13 +440,17 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
                 <span className="size-2 shrink-0 rounded-full" style={{ background: d.color ?? "var(--muted-foreground)" }} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{d.name ? translateCategoryName(d.name, tCat) : t("recap.uncategorized")}</span>
                 <span className="text-muted-foreground tabular-nums">
-                  <bdi>{money(d.amount, locale)}</bdi>
+                  <AmountButton of={() => from.category(d)}>
+                    <bdi>{money(d.amount, locale)}</bdi>
+                  </AmountButton>
                 </span>
                 <span className={cn("w-20 text-end font-medium tabular-nums", d.delta > 0 ? "text-[color-mix(in_oklab,var(--status-over)_70%,var(--foreground))]" : "text-[color-mix(in_oklab,var(--status-on-track)_60%,var(--foreground))]")}>
-                  <bdi>
-                    {d.delta > 0 ? "+" : "−"}
-                    {money(Math.abs(d.delta), locale)}
-                  </bdi>
+                  <AmountButton of={() => from.delta(d)}>
+                    <bdi>
+                      {d.delta > 0 ? "+" : "−"}
+                      {money(Math.abs(d.delta), locale)}
+                    </bdi>
+                  </AmountButton>
                 </span>
               </li>
             ))}
@@ -421,6 +463,7 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
             merchant: isolate(recap.biggest.merchant),
             amount: money(recap.biggest.amount, locale),
             b: (c) => <b className="font-medium text-foreground">{c}</b>,
+            a: (c) => <AmountButton of={() => merchant(recap.biggest!.merchant, recap.biggest!.amount, "out")}>{c}</AmountButton>,
           })}
         </p>
       ) : null}
@@ -428,7 +471,7 @@ export function RecapCard({ recap }: { recap: CycleRecap }) {
   );
 }
 
-function Stat({ label, help, value, sub }: { label: string; help?: HelpTopic; value: string; sub?: string }) {
+function Stat({ label, help, value, sub, of }: { label: string; help?: HelpTopic; value: string; sub?: string; of?: BreakdownSource }) {
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -436,7 +479,9 @@ function Stat({ label, help, value, sub }: { label: string; help?: HelpTopic; va
         {help ? <HelpTip topic={help} /> : null}
       </div>
       <div className="mt-0.5 truncate text-[1.125rem] font-semibold tracking-tight tabular-nums">
-        <bdi>{value}</bdi>
+        <AmountButton of={of}>
+          <bdi>{value}</bdi>
+        </AmountButton>
       </div>
       {sub ? <div className="truncate text-[11.5px] text-muted-foreground">{sub}</div> : null}
     </div>
@@ -447,10 +492,13 @@ function Stat({ label, help, value, sub }: { label: string; help?: HelpTopic; va
 export function FeesCard({ fees }: { fees: FeesSummary }) {
   const t = useTranslations("insights");
   const locale = useLocale() as Locale;
+  const from = useInsightSources();
   return (
     <CardShell label={t("fees.label")} help="fees">
       <div className="text-[1.5rem] leading-none font-semibold tracking-tight tabular-nums">
-        <bdi>{money(fees.total12m, locale)}</bdi>
+        <AmountButton of={fees.lines.length > 0 ? () => from.fees(fees) : null}>
+          <bdi>{money(fees.total12m, locale)}</bdi>
+        </AmountButton>
       </div>
       <p className="mt-1 text-[12.5px] text-muted-foreground">{t("fees.subtitle")}</p>
       {fees.lines.length > 0 ? (
@@ -462,7 +510,9 @@ export function FeesCard({ fees }: { fees: FeesSummary }) {
               </span>
               <span className="text-[11.5px] text-muted-foreground">{t("fees.times", { count: l.count })}</span>
               <span className="w-16 text-end font-medium tabular-nums">
-                <bdi>{money(l.total, locale)}</bdi>
+                <AmountButton of={() => from.fee(l.merchant, l.total)}>
+                  <bdi>{money(l.total, locale)}</bdi>
+                </AmountButton>
               </span>
             </li>
           ))}
@@ -472,7 +522,8 @@ export function FeesCard({ fees }: { fees: FeesSummary }) {
       )}
       {fees.foreignSpend12m > 0 ? (
         <p className="mt-3 text-[12.5px] text-muted-foreground">
-          {t("fees.foreign", {
+          {t.rich("fees.foreign", {
+            a: (c) => <AmountButton of={() => from.foreign(fees)}>{c}</AmountButton>,
             amount: money(fees.foreignSpend12m, locale),
             count: fees.foreignCount,
             low: money(fees.foreignSpend12m * 0.025, locale),
@@ -489,6 +540,7 @@ export function FeesCard({ fees }: { fees: FeesSummary }) {
 export function IncomeCard({ income }: { income: IncomeInfo }) {
   const t = useTranslations("insights");
   const locale = useLocale() as Locale;
+  const from = useInsightSources();
   const tone = income.status === "received" ? PILL_TONE.green : income.status === "late" ? PILL_TONE.amber : PILL_TONE.neutral;
   return (
     <CardShell label={t("income.label")} help="mainIncome">
@@ -499,11 +551,12 @@ export function IncomeCard({ income }: { income: IncomeInfo }) {
         <span className={cn(pill, tone)}>{t(`income.status.${income.status}` as "income.status.received")}</span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <Stat label={t("income.last")} value={money(income.last, locale)} sub={day(income.lastDate, locale)} />
+        <Stat label={t("income.last")} value={money(income.last, locale)} of={() => from.salary(income, income.last)} sub={day(income.lastDate, locale)} />
         <Stat
           label={t("income.typical")}
           help="typicalIncome"
           value={money(income.typical, locale)}
+          of={() => from.salary(income, income.typical, from.t("medianShort"))}
           sub={income.change !== null ? t("income.change", { pct: `${income.change > 0 ? "+" : "−"}${Math.round(Math.abs(income.change) * 100)}%` }) : undefined}
         />
       </div>
@@ -519,6 +572,7 @@ export function BudgetSuggestionsCard({ items }: { items: BudgetSuggestion[] }) 
   const locale = useLocale() as Locale;
   const queryClient = useQueryClient();
   const [done, setDone] = useState<Set<number>>(new Set());
+  const from = useInsightSources();
   const apply = useMutation({
     mutationFn: async (s: BudgetSuggestion) => {
       await updateCategoryBudgetMode(s.categoryId, "budgeted");
@@ -541,7 +595,10 @@ export function BudgetSuggestionsCard({ items }: { items: BudgetSuggestion[] }) 
           <li key={s.categoryId} className="flex items-center gap-2 py-2">
             <span className="size-2 shrink-0 rounded-full" style={{ background: s.color ?? "var(--muted-foreground)" }} aria-hidden />
             <span className="min-w-0 flex-1 truncate">{translateCategoryName(s.name, tCat)}</span>
-            <span className="text-[11.5px] text-muted-foreground tabular-nums">{t("budgets.typical", { amount: money(s.median, locale) })}</span>
+            <span className="text-[11.5px] text-muted-foreground tabular-nums">{t.rich("budgets.typical", {
+                amount: money(s.median, locale),
+                a: (c) => <AmountButton of={() => from.typical(s)}>{c}</AmountButton>,
+              })}</span>
             <Button
               size="sm"
               variant={done.has(s.categoryId) ? "ghost" : "outline"}

@@ -76,14 +76,19 @@ export function computeForecast(
   const spent = sum(rows.filter((r) => isSpend(r) && r.bookDay >= cur.from && r.bookDay <= ctx.today), (r) => -r.amount);
 
   // Fixed charges still due this period.
-  let fixedRemaining = 0;
+  const fixed: ForecastRange["fixedItems"] = [];
   for (const s of series) {
     if (s.direction !== "expense" || !s.counted || !isExpected(s)) continue;
-    fixedRemaining += projectSeries(s, cur.to).filter((d) => d > ctx.today).length * s.typical;
+    for (const date of projectSeries(s, cur.to)) {
+      if (date > ctx.today) fixed.push({ merchant: s.merchant, date, amount: s.typical, installment: false });
+    }
   }
   for (const plan of plans) {
-    fixedRemaining += plan.payments.filter((p) => p.bookDay > ctx.today && p.bookDay <= cur.to).length * plan.perPayment;
+    for (const p of plan.payments) {
+      if (p.bookDay > ctx.today && p.bookDay <= cur.to) fixed.push({ merchant: plan.merchant, date: p.bookDay, amount: plan.perPayment, installment: true });
+    }
   }
+  const fixedRemaining = sum(fixed, (f) => f.amount);
 
   // Variable spending in the rest of each past period, from the same day on.
   const variable = rows.filter((r) => isUsual(r) && !ctx.isFixed(r));
@@ -122,6 +127,7 @@ export function computeForecast(
   let low: number;
   let mid: number;
   let high: number;
+  let rest: ForecastRange["rest"] = null;
   if (remainders.length >= 3) {
     // A heavier start usually means a heavier finish; scale the past
     // remainders by this period's pace, within reason.
@@ -130,6 +136,7 @@ export function computeForecast(
     low = quantile(remainders, 0.2) * pace;
     mid = quantile(remainders, 0.5) * pace;
     high = quantile(remainders, 0.8) * pace;
+    rest = { pace, periods: past.map((p, i) => ({ periodStart: p.from, periodEnd: p.to, amount: round(remainders[i] ?? 0) })).reverse() };
   } else {
     if (day < 3) return null;
     const linear = (variableSoFar / day) * (length - day);
@@ -155,8 +162,10 @@ export function computeForecast(
     typical,
     cyclesUsed: remainders.length,
     history: past
-      .map((p, i) => ({ periodStart: p.from, periodEnd: p.to, total: round(totals[i] ?? 0) }))
+      .map((p, i) => ({ periodStart: p.from, periodEnd: p.to, total: round(totals[i] ?? 0), usual: round(usualTotals[i] ?? 0) }))
       .reverse(),
+    fixedItems: fixed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.amount - a.amount)),
+    rest,
   };
 }
 
@@ -335,6 +344,7 @@ export function budgetSuggestions(rows: InsightRow[], ctx: CycleContext, catalog
       suggested: Math.ceil((m * 1.05) / 50) * 50,
       median: round(m),
       activeCycles: active,
+      periods: past.map((p, i) => ({ periodStart: p.from, periodEnd: p.to, amount: round(values[i] ?? 0) })),
     });
   }
   return out.sort((a, b) => b.median - a.median).slice(0, 8);

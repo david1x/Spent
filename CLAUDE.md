@@ -61,6 +61,8 @@ Key priorities (in order):
 - `src/server/insights/bills.ts` + `src/components/bills/` - the card bills page (`/bills`)
 - `src/server/insights/cash.ts` - what's left. `cycle` is the headline when months close on the bill: carried in + income (in and expected) - bank payments - savings - card bills
 - `src/components/ui/help-tip.tsx` - the question mark next to a field (`HelpTip`, `FieldLabel`), texts under `help` in the message files. Give every new number or field one
+- `src/components/breakdown/` + `src/server/insights/breakdown.ts` - pressing an amount opens what it's made of. Wrap every new amount in `AmountButton` (or `AmountCover` for a whole tile) with a spec from `useSources()`; the rows come from `GET /api/breakdown` and must add up to the number, so reuse the function that computes it
+- `src/lib/choices.ts` + `src/lib/choice-keys.ts` + `src/server/db/queries/choices.ts` - view choices kept on the server (table `view_choices`) so all devices match, the account filter included. A `stored.ts` key is shared only when it's listed in `choice-keys.ts`; each viewer has their own
 - `src/server/notify/` - notifications: `events.ts` (what is announced, once each, through `claim`), `send.ts` (every device and Discord, with retries), `web-push.ts` (encryption by RFC 8291, no library), `daily.ts` (the timer, started in `src/instrumentation.ts`), `text.ts` (language from the settings, there is no page open). Texts under `notices`; each also has a `brief` with no amounts or names for Discord
 - `public/sw.js` + `src/lib/push.ts` - the browser side of notifications. The worker only shows them, it caches nothing
 - `src/server/insights/patterns.ts` + `holidays.ts` - seasonal and forward-looking insights; one-time expenses never count as normal

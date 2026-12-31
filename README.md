@@ -195,7 +195,9 @@ If you know your month by the card bill, let it end on billing day. Every purcha
 <td colspan="3" valign="top">
 
 ### ❔ Every number explains itself
-A question mark next to each field says in plain words what it means and what's in it, in English or Hebrew.
+A question mark next to each field says in plain words what it means and what's in it, in English or Hebrew. Press any amount to see what it's made of, down to the transactions.
+
+The account filter and your view choices are kept on the server, so your phone and computer show the same numbers.
 
 </td>
 </tr>

@@ -1,5 +1,7 @@
 import "server-only";
 
+export { addDays } from "@/lib/period";
+
 /** Small date and statistics helpers on local YYYY-MM-DD days. */
 
 function parse(day: string): Date {
@@ -14,12 +16,6 @@ function fmt(d: Date): string {
 /** Whole days from `a` to `b` (positive when b is later). */
 export function daysBetween(a: string, b: string): number {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
-}
-
-export function addDays(day: string, n: number): string {
-  const d = parse(day);
-  d.setDate(d.getDate() + n);
-  return fmt(d);
 }
 
 /** Same day of month `n` months later, clamped to the month's last day. */

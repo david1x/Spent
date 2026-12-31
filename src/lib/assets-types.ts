@@ -17,6 +17,9 @@ export function purposeOf(type: string): AssetPurpose | null {
   return (ASSET_TYPES.investment as readonly string[]).includes(type) ? "investment" : null;
 }
 
+/** Past periods an average looks at. */
+export const PACE_PERIODS = 6;
+
 export interface AssetGoal {
   target: number;
   /** YYYY-MM-DD, or null for "whenever". */
@@ -76,6 +79,8 @@ export interface Asset {
   openingDate: string | null;
   /** Average monthly deposit lately. */
   monthly: number;
+  /** The months that average is of, newest first. */
+  monthlyPeriods: { from: string; to: string; amount: number }[];
   goal: AssetGoal | null;
   /** Newest first. */
   flows: AssetFlow[];

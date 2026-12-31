@@ -12,11 +12,12 @@ import { SyncProvider } from "@/components/dashboard/sync-button";
 import { AppSidebar } from "./app-sidebar";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { AmountsToggle } from "./amounts-toggle";
-import { ScopePicker } from "./scope-picker";
+import { ScopePicker, ScopeStrip } from "./scope-picker";
 import { QuickAddButton, QuickAddProvider } from "@/components/manual/quick-add";
 import { useAccess } from "@/components/access-provider";
 import { useWelcomeDone, WelcomeGuide } from "@/components/guide/welcome-guide";
 import { InsightPopup } from "@/components/insights/insight-popup";
+import { BreakdownProvider } from "@/components/breakdown/breakdown";
 import { CategoryLabels } from "@/components/category-labels";
 import { ViewOnlyBadge } from "@/components/sharing/view-only-badge";
 
@@ -26,6 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <SidebarProvider>
       <SyncProvider>
         <QuickAddProvider>
+        <BreakdownProvider>
         <AppSidebar />
         {/* Room for the fixed bottom tab bar and "+" button on phones and tablets. min-w-0
             so long, truncated text can't widen the page past the screen. */}
@@ -34,6 +36,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SidebarInset>
         <MobileTabBar />
         <Greeting />
+        </BreakdownProvider>
         </QuickAddProvider>
       </SyncProvider>
     </SidebarProvider>
@@ -127,6 +130,7 @@ export function PageHeader({
           </>
         ) : null}
       </div>
+      <ScopeStrip />
     </header>
   );
 }

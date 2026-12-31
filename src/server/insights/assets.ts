@@ -8,6 +8,7 @@ import { assetBook, onAssetSql, type AssetBook } from "../lib/asset-value";
 import { guessType, listAssetSuggestions } from "../lib/asset-links";
 import { isCardProvider } from "../lib/card-bills";
 import { estimateIlsCharge } from "../lib/fx-estimate";
+import { PACE_PERIODS } from "@/lib/assets-types";
 import type { Asset, AssetFlow, AssetGoal, AssetPurpose, AssetsPayload, AssetType, NetWorthPoint, SavedMonth } from "@/lib/assets-types";
 import { periodContaining, periodRange, shiftPeriod, toISODay } from "@/lib/period";
 import { buildCashStatus } from "./cash";
@@ -19,8 +20,6 @@ import { addDays, addMonths, daysBetween } from "./math";
  */
 
 const MONTHS = 12;
-/** Past periods an average looks at. */
-const PACE_PERIODS = 6;
 /** An investment value older than this is asked for again. */
 export const VALUE_STALE_DAYS = 40;
 const SHOWN_FLOWS = 40;
@@ -62,6 +61,22 @@ function loadFlows(workspaceId: number, today: string): (FlowRow & { day: string
   return rows.map((r) => ({ ...r, day: localDay(r.date) })).filter((r) => r.day <= today);
 }
 
+/** Not between two savings accounts. */
+const isExternal = (f: FlowRow): boolean => !f.internal;
+
+/** The rows behind one month of `saved`. */
+export function depositRows(
+  workspaceId: number,
+  from: string,
+  to: string,
+  source: "accounts" | "outside" | null,
+  now = new Date()
+): { id: number; amount: number }[] {
+  return loadFlows(workspaceId, toISODay(now)).filter(
+    (f) => isExternal(f) && f.day >= from && f.day <= to && (source === null || (f.otherId !== null) === (source === "accounts"))
+  );
+}
+
 interface OpeningRow {
   credentialId: number;
   purpose: AssetPurpose | "spending";
@@ -84,14 +99,20 @@ function loadOpenings(workspaceId: number): Map<number, OpeningRow> {
 }
 
 /** Average of the last full periods, counting from the first one with a deposit. */
-function pace(amounts: { day: string; amount: number }[], past: { from: string; to: string }[], current: { from: string; to: string }): number {
-  const inside = (p: { from: string; to: string }) =>
-    amounts.filter((f) => f.day >= p.from && f.day <= p.to).reduce((s, f) => s + f.amount, 0);
-  const totals = past.slice(-PACE_PERIODS).map(inside);
-  const first = totals.findIndex((x) => x !== 0);
-  if (first < 0) return round2(inside(current));
-  const used = totals.slice(first);
-  return round2(used.reduce((s, x) => s + x, 0) / used.length);
+function pace(
+  amounts: { day: string; amount: number }[],
+  past: { from: string; to: string }[],
+  current: { from: string; to: string }
+): { average: number; periods: { from: string; to: string; amount: number }[] } {
+  const inside = (p: { from: string; to: string }) => ({
+    from: p.from,
+    to: p.to,
+    amount: round2(amounts.filter((f) => f.day >= p.from && f.day <= p.to).reduce((s, f) => s + f.amount, 0)),
+  });
+  const all = past.slice(-PACE_PERIODS).map(inside);
+  const first = all.findIndex((x) => x.amount !== 0);
+  const used = first < 0 ? [inside(current)] : all.slice(first);
+  return { average: round2(used.reduce((s, x) => s + x.amount, 0) / used.length), periods: [...used].reverse() };
 }
 
 function readGoal(goal: { target: number; targetDay: string | null }, value: number, monthly: number, today: string): AssetGoal {
@@ -158,7 +179,7 @@ export function buildAssets(workspaceId: number, now = new Date()): AssetsPayloa
       const purpose = opening && opening.purpose !== "spending" ? opening.purpose : "savings";
       const putIn = book?.putIn ?? null;
       const gain = putIn === null ? null : round2(value - putIn);
-      const monthly = pace(own, past, current);
+      const { average: monthly, periods: monthlyPeriods } = pace(own, past, current);
       const goal = goals.get(key);
       const valueDay = book?.valueDay ?? localDay(`${b.updatedAt.replace(" ", "T")}Z`);
       return {
@@ -179,6 +200,7 @@ export function buildAssets(workspaceId: number, now = new Date()): AssetsPayloa
         openingPutIn: opening?.openingPutIn ?? null,
         openingDate: opening?.openingDate ?? null,
         monthly,
+        monthlyPeriods,
         goal: goal ? readGoal(goal, value, monthly, today) : null,
         flows: own.slice(0, SHOWN_FLOWS).map(
           (f): AssetFlow => ({
@@ -196,7 +218,7 @@ export function buildAssets(workspaceId: number, now = new Date()): AssetsPayloa
       };
     });
 
-  const external = flows.filter((f) => !f.internal);
+  const external = flows.filter(isExternal);
   const months: SavedMonth[] = spans.map((s) => {
     const rows = external.filter((f) => f.day >= s.from && f.day <= s.to);
     return {
@@ -231,7 +253,7 @@ export function buildAssets(workspaceId: number, now = new Date()): AssetsPayloa
     },
     saved: {
       months,
-      average: firstSaved >= 0 && firstSaved < MONTHS - 1 ? pace(external, past, current) : null,
+      average: firstSaved >= 0 && firstSaved < MONTHS - 1 ? pace(external, past, current).average : null,
       income,
       rate: income > 0 && thisMonth.fromAccounts > 0 ? thisMonth.fromAccounts / income : null,
     },

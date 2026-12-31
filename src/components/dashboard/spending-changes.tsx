@@ -13,6 +13,8 @@ import { BudgetDetailSheet } from "./budget-detail-sheet";
 import { UNCATEGORIZED_ID, type CategoryChanges } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountButton, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 
 const MAX_ROWS = 6;
 /** Changes smaller than this share of the larger side read as "about the same". */
@@ -27,6 +29,7 @@ interface SpendingChangesProps {
 
 interface Row {
   categoryId: number;
+  ids: number[];
   name: string;
   color: string;
   current: number;
@@ -48,7 +51,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
   const [activeId, setActiveId] = useState<number | null>(null);
   const { containerRef, tip, show, hide } = useChartTip();
 
-  const { rows, rest, nowTotal, thenTotal, scale } = useMemo(() => {
+  const { all, rows, rest, nowTotal, thenTotal, scale } = useMemo(() => {
     const all: Row[] = (changes?.rows ?? [])
       .map((r) => ({
         ...r,
@@ -58,6 +61,7 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
     const shown = all.slice(0, MAX_ROWS);
     return {
+      all,
       rows: shown,
       rest: all.length - shown.length,
       nowTotal: all.reduce((s, r) => s + r.current, 0),
@@ -75,6 +79,41 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
   const totalDelta = nowTotal - thenTotal;
   const totalSteady = isSteady(nowTotal, thenTotal);
   const hasHistory = thenTotal > 0;
+
+  const sources = useSources();
+  const { t: tb } = sources;
+  const before = { from: changes?.previousFrom ?? from, to: changes?.previousTo ?? to };
+  const ofNow = () => sources.spending({ from, to }, nowTotal, { title: `${tb("spending")} · ${t("changesNow")}` });
+  const ofThen = () => sources.spending(before, thenTotal, { title: `${tb("spending")} · ${t("changesThen")}` });
+  const ofRow = (r: Row) => (): BreakdownSpec => {
+    const category = r.categoryId === UNCATEGORIZED_ID ? "none" : r.ids;
+    return {
+      title: r.name,
+      amount: r.delta,
+      lines: [
+        { key: "now", label: t("changesNow"), amount: r.current, open: () => sources.inCategory({ from, to }, r.current, `${r.name} · ${t("changesNow")}`, category) },
+        { key: "then", label: t("changesThen"), amount: r.previous, open: () => sources.inCategory(before, r.previous, `${r.name} · ${t("changesThen")}`, category) },
+        sources.totalLine(r.delta, t("changesChange")),
+      ],
+    };
+  };
+  const ofChange = (): BreakdownSpec => ({
+    title: t("changesTitle"),
+    amount: totalDelta,
+    note: tb("changeNote"),
+    sum: true,
+    lines: [
+      ...all.map((r) => ({
+        key: String(r.categoryId),
+        label: r.name,
+        swatch: r.color,
+        note: tb("nowThen", { now: formatWhole(r.current, locale), then: formatWhole(r.previous, locale) }),
+        amount: r.delta,
+        open: ofRow(r),
+      })),
+      sources.totalLine(totalDelta),
+    ],
+  });
 
   const signed = (delta: number) =>
     Math.round(delta) === 0 ? formatWhole(0, locale) : `${delta > 0 ? "+" : "−"}${formatWhole(delta, locale)}`;
@@ -128,16 +167,20 @@ export function SpendingChanges({ changes, loading, from, to }: SpendingChangesP
                     ) : (
                       <ArrowDownRight className="size-6 shrink-0" aria-hidden="true" />
                     )}
-                    {totalDelta > 0
-                      ? t("changesMore", { amount: formatWhole(totalDelta, locale) })
-                      : t("changesLess", { amount: formatWhole(totalDelta, locale) })}
+                    <AmountButton of={ofChange}>
+                      {totalDelta > 0
+                        ? t("changesMore", { amount: formatWhole(totalDelta, locale) })
+                        : t("changesLess", { amount: formatWhole(totalDelta, locale) })}
+                    </AmountButton>
                   </>
                 )}
               </div>
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {t("changesTotals", {
+                {t.rich("changesTotals", {
                   now: formatWhole(nowTotal, locale),
                   then: formatWhole(thenTotal, locale),
+                  n: (chunks) => <AmountButton of={ofNow}>{chunks}</AmountButton>,
+                  p: (chunks) => <AmountButton of={ofThen}>{chunks}</AmountButton>,
                 })}
               </p>
             </div>

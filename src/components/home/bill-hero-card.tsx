@@ -9,6 +9,8 @@ import type { Locale } from "@/i18n/routing";
 import { getCash } from "@/lib/api";
 import type { CashCycle, CashStatus } from "@/lib/cash-types";
 import { cn } from "@/lib/utils";
+import { AmountButton, AmountCover, COVERED_AMOUNT, type BreakdownSource } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 import { useBillDay } from "@/components/bills/bill-status";
 import { CardShell, CardSkeleton } from "./card-shell";
@@ -23,7 +25,7 @@ const minus = (n: number) => (n < 0 ? "−" : "");
  */
 export function BillHeroCard() {
   const t = useTranslations("home.bill");
-  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: getCash });
+  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: () => getCash() });
   if (isLoading) return <CardSkeleton label={t("label")} height={300} />;
   if (!data?.cycle) return null;
   if (!data.cycle.hasBalance) {
@@ -53,12 +55,14 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
       .join(" · ");
 
   const bills = cycle.cardsPaid + cycle.cardsDue;
-  const rows: { key: string; help: HelpTopic; label: string; amount: number; note?: ReactNode; first?: boolean }[] = [
+  const from = useSources().cash(data).cycle(cycle);
+  const rows: { key: string; help: HelpTopic; label: string; amount: number; note?: ReactNode; first?: boolean; of: BreakdownSource }[] = [
     {
       key: "carried",
       help: "cycleCarried",
       label: t("carried"),
       amount: cycle.carriedIn,
+      of: from.carried,
       first: true,
       note: cycle.lateBill >= 1 ? t("lateBill", { amount: money(cycle.lateBill) }) : undefined,
     },
@@ -67,6 +71,7 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
       help: "cycleIncome",
       label: t("income"),
       amount: cycle.income + cycle.incomeDue,
+      of: from.income,
       note: salary
         ? t(salary.date < data.today ? "salaryLate" : "salaryDue", { date: day(salary.date), amount: money(salary.amount) })
         : data.nextIncome
@@ -78,6 +83,7 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
       help: "cycleDirect",
       label: t("direct"),
       amount: -(cycle.spent + cycle.spentDue),
+      of: from.direct,
       note: both(cycle.spent, cycle.spentDue, "alreadyOut", "stillOut"),
     },
     ...(Math.abs(cycle.saved + cycle.savedDue) >= 1
@@ -87,6 +93,7 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
             help: "cycleSaved" as const,
             label: t("saved"),
             amount: -(cycle.saved + cycle.savedDue),
+            of: from.saved,
             note: both(cycle.saved, cycle.savedDue, "alreadyOut", "stillOut"),
           },
         ]
@@ -96,10 +103,11 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
       help: "cycleCards",
       label: t("cards"),
       amount: -bills,
+      of: from.cards,
       note: both(cycle.cardsPaid, cycle.cardsDue, "alreadyOut", "stillOut"),
     },
     ...(Math.abs(cycle.other) >= 1
-      ? [{ key: "other", help: "cycleOther" as const, label: t("other"), amount: cycle.other }]
+      ? [{ key: "other", help: "cycleOther" as const, label: t("other"), amount: cycle.other, of: from.other }]
       : []),
   ];
 
@@ -117,11 +125,18 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
               cycle.left < 0 ? "text-status-over" : "text-primary"
             )}
           >
-            <bdi dir="ltr">{money(cycle.left)}</bdi>
+            <AmountButton of={from.total}>
+              <bdi dir="ltr">{money(cycle.left)}</bdi>
+            </AmountButton>
           </div>
           {usual ? (
             <p className="mt-3 flex items-center gap-1.5 text-[13px] text-muted-foreground tabular-nums">
-              <span>{t("usual", { amount: money(cycle.usualLeft) })}</span>
+              <span>
+                {t.rich("usual", {
+                  amount: money(cycle.usualLeft),
+                  a: (chunks) => <AmountButton of={from.usual}>{chunks}</AmountButton>,
+                })}
+              </span>
               <HelpTip topic="cycleUsual" />
             </p>
           ) : null}
@@ -132,13 +147,17 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
 
         <dl className="min-w-0 text-[13.5px]">
           {rows.map((r) => (
-            <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-b border-border py-2.5 first:pt-0">
+            <div
+              key={r.key}
+              className="group/amount relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-b border-border px-2 py-2.5 transition-colors hover:bg-muted/50"
+            >
+              <AmountCover of={r.of} label={r.label} />
               <dt className="flex min-w-0 items-center gap-1.5">
                 <span>{r.label}</span>
-                <HelpTip topic={r.help} />
+                <HelpTip topic={r.help} className="z-10" />
               </dt>
               <dd className="text-end font-semibold tabular-nums">
-                <bdi dir="ltr">
+                <bdi dir="ltr" className={COVERED_AMOUNT}>
                   {r.first ? minus(r.amount) : r.amount < 0 ? "− " : "+ "}
                   {formatWhole(r.amount, locale)}
                 </bdi>
@@ -149,7 +168,9 @@ function Hero({ data, cycle }: { data: CashStatus; cycle: CashCycle }) {
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 pt-3 font-semibold">
             <dt>{t("equals")}</dt>
             <dd className="text-end tabular-nums">
-              <bdi dir="ltr">{money(cycle.left)}</bdi>
+              <AmountButton of={from.total}>
+                <bdi dir="ltr">{money(cycle.left)}</bdi>
+              </AmountButton>
             </dd>
           </div>
         </dl>

@@ -1,7 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Link from "next/link";
+import type { MouseEvent, ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ChartTooltip, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import { ArrowLeftRight } from "lucide-react";
@@ -9,20 +8,23 @@ import type { Locale } from "@/i18n/routing";
 import type { HomeCashFlow } from "@/lib/types";
 import { CardShell } from "./card-shell";
 import { formatWhole } from "./home-format";
+import { cn } from "@/lib/utils";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountButton, COVERED_AMOUNT, useBreakdown, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 
 interface Props {
   data: HomeCashFlow;
-  period: { from: string; to: string } | null;
 }
 
-export function CashFlowCard({ data, period }: Props) {
+export function CashFlowCard({ data }: Props) {
   const t = useTranslations("home");
   const tc = useTranslations("charts");
   const locale = useLocale() as Locale;
   const { containerRef, tip, show, hide } = useChartTip<HTMLDivElement>();
-  const link = (segment: string) =>
-    period ? `/transactions?segment=${segment}&from=${period.from}&to=${period.to}` : "/transactions";
+  const sources = useSources();
+  const period = { from: data.from, to: data.to };
+  const open = useBreakdown();
   // Money back from savings is its own line, not part of the bar.
   const saved = Math.abs(data.saved) >= 1 ? data.saved : 0;
   const flow = data.income + data.expenses + Math.max(0, saved);
@@ -31,6 +33,42 @@ export function CashFlowCard({ data, period }: Props) {
   // Saving more than was left over isn't overspending.
   const overspent = expenses > income;
   const hasFlow = income > 0 || expenses > 0 || saved > 0;
+  const savedLabel = t(data.saved < 0 ? "cashFlowUnsaved" : "cashFlowSaved");
+  const ofIncome = () => sources.income(period, income);
+  const ofSpent = () => sources.spending(period, expenses);
+  const ofSaved = () => sources.saved(period, data.saved, savedLabel);
+  const ofNet = (): BreakdownSpec => ({
+    title: t("leftThisMonth"),
+    amount: net,
+    help: "cashFlowLeft",
+    sum: true,
+    lines: [
+      { key: "income", label: t("cashFlowIn"), amount: income, open: ofIncome },
+      { key: "spent", label: t("cashFlowSpent"), amount: -expenses, open: ofSpent },
+      ...(saved !== 0 ? [{ key: "saved", label: savedLabel, amount: -saved, open: ofSaved }] : []),
+      sources.totalLine(net),
+    ],
+  });
+  const ofNotCounted = (): BreakdownSpec => ({
+    title: t("notCounted"),
+    amount: data.notCounted,
+    help: "notCounted",
+    rows: { of: "notCounted", ...period },
+  });
+  // The three parts of the bar: a tooltip on hover, the breakdown on click.
+  const segment = (of: () => BreakdownSpec, label: string, amount: number, sign: string, look: string) => (
+    <button
+      type="button"
+      aria-label={`${label}: ${formatWhole(amount, locale)}`}
+      className={cn("block cursor-pointer outline-none transition-[filter] focus-visible:ring-2 focus-visible:ring-ring", look)}
+      style={{ flexGrow: amount }}
+      onClick={() => open(of)}
+      onMouseEnter={(e: MouseEvent<HTMLElement>) =>
+        show(e.currentTarget, <TipBody title={label} rows={[[tc("amount"), `${sign}${formatWhole(amount, locale)}`], [tc("share"), pct(amount)]]} />)
+      }
+    />
+  );
+  const row = "group/amount -mx-2 w-[calc(100%+1rem)] cursor-pointer rounded-md px-2 py-0.5 text-start outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
     <CardShell label={t("moneyInAndOut")} help="cashFlow">
@@ -38,57 +76,33 @@ export function CashFlowCard({ data, period }: Props) {
         {hasFlow && (
           <div ref={containerRef} className="relative mt-1 mb-0.5" onMouseLeave={hide}>
             <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-              {income > 0 && (
-                <Link
-                  href={link("counted_income")}
-                  aria-label={`${t("cashFlowIn")}: ${formatWhole(income, locale)}`}
-                  className="block bg-status-on-track outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ flexGrow: income }}
-                  onMouseEnter={(e) => show(e.currentTarget, <TipBody title={t("cashFlowIn")} rows={[[tc("amount"), `+${formatWhole(income, locale)}`], [tc("share"), pct(income)]]} />)}
-                />
-              )}
-              {expenses > 0 && (
-                <Link
-                  href={link("spending")}
-                  aria-label={`${t("cashFlowSpent")}: ${formatWhole(expenses, locale)}`}
-                  className="block bg-foreground/70 outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ flexGrow: expenses }}
-                  onMouseEnter={(e) => show(e.currentTarget, <TipBody title={t("cashFlowSpent")} rows={[[tc("amount"), formatWhole(expenses, locale)], [tc("share"), pct(expenses)]]} />)}
-                />
-              )}
-              {saved > 0 && (
-                <Link
-                  href="/savings"
-                  aria-label={`${t("cashFlowSaved")}: ${formatWhole(saved, locale)}`}
-                  className="block bg-money-savings outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ flexGrow: saved }}
-                  onMouseEnter={(e) => show(e.currentTarget, <TipBody title={t("cashFlowSaved")} rows={[[tc("amount"), formatWhole(saved, locale)], [tc("share"), pct(saved)]]} />)}
-                />
-              )}
+              {income > 0 ? segment(ofIncome, t("cashFlowIn"), income, "+", "bg-status-on-track hover:brightness-110") : null}
+              {expenses > 0 ? segment(ofSpent, t("cashFlowSpent"), expenses, "", "bg-foreground/70 hover:brightness-125") : null}
+              {saved > 0 ? segment(ofSaved, savedLabel, saved, "", "bg-money-savings hover:brightness-110") : null}
             </div>
             <ChartTooltip tip={tip} />
           </div>
         )}
 
-        <Link href={link("counted_income")} className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" className={row} title={sources.t("show")} aria-haspopup="dialog" onClick={() => open(ofIncome)}>
           <Row label={t("cashFlowIn")}>
             <span className="text-primary">+{formatWhole(income, locale)}</span>
           </Row>
-        </Link>
-        <Link href={link("spending")} className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
+        </button>
+        <button type="button" className={row} title={sources.t("show")} aria-haspopup="dialog" onClick={() => open(ofSpent)}>
           <Row label={t("cashFlowSpent")}>
             {/* Early in a month, a refund can be all there is. */}
             {expenses < 0 ? "+" : ""}
             {formatWhole(expenses, locale)}
           </Row>
-        </Link>
+        </button>
         {saved !== 0 ? (
-          <Link href="/savings" className="-mx-2 rounded-md px-2 py-0.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring">
-            <Row label={t(saved > 0 ? "cashFlowSaved" : "cashFlowUnsaved")}>
+          <button type="button" className={row} title={sources.t("show")} aria-haspopup="dialog" onClick={() => open(ofSaved)}>
+            <Row label={savedLabel}>
               {saved < 0 ? "+" : ""}
               {formatWhole(saved, locale)}
             </Row>
-          </Link>
+          </button>
         ) : null}
 
         <div className="border-t border-border pt-3">
@@ -98,8 +112,12 @@ export function CashFlowCard({ data, period }: Props) {
               <HelpTip topic="cashFlowLeft" />
             </span>
             <span className="font-serif text-[1.625rem] leading-none tabular-nums">
-              {net < 0 ? "−" : ""}
-              {formatWhole(net, locale)}
+              <AmountButton of={ofNet}>
+                <bdi dir="ltr">
+                  {net < 0 ? "−" : ""}
+                  {formatWhole(net, locale)}
+                </bdi>
+              </AmountButton>
             </span>
           </div>
           {overspent && (
@@ -117,9 +135,11 @@ export function CashFlowCard({ data, period }: Props) {
             <ArrowLeftRight className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <p>
               <span className="font-medium text-foreground tabular-nums">
-                {t("cashFlowNotCounted", {
-                  amount: formatWhole(data.notCounted, locale),
-                })}
+                <AmountButton of={ofNotCounted}>
+                  {t("cashFlowNotCounted", {
+                    amount: formatWhole(data.notCounted, locale),
+                  })}
+                </AmountButton>
                 .
               </span>{" "}
               {t("cashFlowNotCountedHint")} <HelpTip topic="notCounted" className="align-[-3px]" />
@@ -133,9 +153,9 @@ export function CashFlowCard({ data, period }: Props) {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 text-[13.5px]">
+    <span className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 text-[13.5px]">
       <span>{label}</span>
-      <span className="text-[15px] font-medium tabular-nums">{children}</span>
-    </div>
+      <span className={cn("text-[15px] font-medium tabular-nums", COVERED_AMOUNT)}>{children}</span>
+    </span>
   );
 }

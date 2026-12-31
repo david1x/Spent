@@ -34,6 +34,8 @@ import type { SpendingTrend, TrendCategory, TrendPeriod, TrendUnit } from "@/lib
 import type { Locale } from "@/i18n/routing";
 import { BudgetEditPopover } from "@/components/budget/budget-edit-popover";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
+import { AMOUNT_CUE, AmountButton, type BreakdownSource, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 
 // ---------------------------------------------------------------------------
 // The range
@@ -248,7 +250,7 @@ function elapsedDays(periods: TrendPeriod[]): number {
 const parseUnitChoice = (raw: string): TrendUnit | null =>
   raw === "day" || raw === "week" || raw === "month" ? raw : null;
 
-/** The bar size picked for a view, remembered per view in this browser. */
+/** The bar size picked for a view, remembered per view. */
 function useUnit(view: string, units: TrendUnit[]): [TrendUnit, (u: TrendUnit) => void] {
   const key = `spent.budgets.unit.${view}`;
   const stored = useStored(key, parseUnitChoice, units[0]);
@@ -402,7 +404,7 @@ export function SpendingTrendView({
         data={data}
         previous={
           previous && before.data && !before.isPlaceholderData
-            ? { label: previous.label, spent: before.data.periods.reduce((s, p) => s + p.spent, 0) }
+            ? { ...previous, spent: before.data.periods.reduce((s, p) => s + p.spent, 0) }
             : undefined
         }
       />
@@ -446,7 +448,7 @@ function TrendHero({
   previous,
 }: {
   data: SpendingTrend;
-  previous?: { label: string; spent: number };
+  previous?: { label: string; from: string; to: string; spent: number };
 }) {
   const t = useTranslations("dashboard.trend");
   const locale = useLocale() as Locale;
@@ -468,14 +470,35 @@ function TrendHero({
   const first = parseISODay(periods[0].from)!;
   const last = parseISODay(periods[periods.length - 1].to)!;
 
-  const stats: { label: string; value: string; note?: string; help?: HelpTopic }[] = [
-    { label: t("statAverage"), value: formatWhole(average, locale), help: "trendAverage" },
-    { label: t("statHighest"), value: formatWhole(highest.spent, locale), note: periodLabel(highest, bcp, "long") },
+  const sources = useSources();
+  const { t: tb } = sources;
+  const named = (list: TrendPeriod[], amount: (p: TrendPeriod) => number) =>
+    list.map((p) => ({ from: p.from, to: p.to, label: periodLabel(p, bcp, "long"), amount: amount(p) }));
+  const ofOne = (p: TrendPeriod) => () => sources.spending(p, p.spent, { title: `${tb("spending")} · ${periodLabel(p, bcp, "long")}` });
+  const ofTotal = () => sources.months(tb("spending"), total, named(periods, (p) => p.spent), { help: "spent" });
+  const ofAverage = () => {
+    const bySize = [...basis].sort((a, b) => b.spent - b.oneTime - (a.spent - a.oneTime));
+    return sources.months(t("statAverage"), average, named(bySize, (p) => p.spent - p.oneTime), { note: tb("medianNote") });
+  };
+  const ofTarget = () => sources.months(tb("target"), monthlyTarget, named(full, (p) => p.spent), { help: "monthlyTarget" });
+
+  const stats: { label: string; value: string; note?: string; help?: HelpTopic; of: BreakdownSource }[] = [
+    { label: t("statAverage"), value: formatWhole(average, locale), help: "trendAverage", of: ofAverage },
+    { label: t("statHighest"), value: formatWhole(highest.spent, locale), note: periodLabel(highest, bcp, "long"), of: ofOne(highest) },
     // Stepping through quarters or years, the one before says more than the lowest month.
     previous && previous.spent > 0
-      ? { label: previous.label, value: formatWhole(previous.spent, locale) }
-      : { label: t("statLowest"), value: formatWhole(lowest.spent, locale), note: periodLabel(lowest, bcp, "long") },
-    { label: t("statIncome"), value: formatWhole(income, locale), help: "trendIncome" },
+      ? {
+          label: previous.label,
+          value: formatWhole(previous.spent, locale),
+          of: () => sources.spending(previous, previous.spent, { title: `${tb("spending")} · ${previous.label}` }),
+        }
+      : { label: t("statLowest"), value: formatWhole(lowest.spent, locale), note: periodLabel(lowest, bcp, "long"), of: ofOne(lowest) },
+    {
+      label: t("statIncome"),
+      value: formatWhole(income, locale),
+      help: "trendIncome",
+      of: () => sources.months(t("statIncome"), income, named(periods, (p) => p.income), { of: "income", help: "trendIncome" }),
+    },
   ];
 
   return (
@@ -488,13 +511,27 @@ function TrendHero({
           total: formatWhole(total, locale),
           average: formatWhole(average, locale),
           count: periods.length,
-          em: (chunks) => <span className="text-primary">{chunks}</span>,
+          em: (chunks) => (
+            <span className="text-primary">
+              <AmountButton of={ofTotal}>{chunks}</AmountButton>
+            </span>
+          ),
+          avg: (chunks) => (
+            <span className="text-primary">
+              <AmountButton of={ofAverage}>{chunks}</AmountButton>
+            </span>
+          ),
         })}
       </h2>
       <p className="mt-3 text-sm text-muted-foreground md:text-base">
         {monthlyTarget > 0
           ? full.length > 0
-            ? t("targetRecord", { within, count: full.length, target: formatWhole(monthlyTarget, locale) })
+            ? t.rich("targetRecord", {
+                within,
+                count: full.length,
+                target: formatWhole(monthlyTarget, locale),
+                a: (chunks) => <AmountButton of={ofTarget}>{chunks}</AmountButton>,
+              })
             : t("targetOnlyRunning")
           : t("targetNone")}
       </p>
@@ -505,7 +542,9 @@ function TrendHero({
               {s.label}
               {s.help ? <HelpTip topic={s.help} /> : null}
             </dt>
-            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">{s.value}</dd>
+            <dd className="mt-1 text-xl font-semibold tracking-tight tabular-nums">
+              <AmountButton of={s.of}>{s.value}</AmountButton>
+            </dd>
             {s.note ? <dd className="text-xs text-muted-foreground">{s.note}</dd> : null}
           </div>
         ))}
@@ -785,6 +824,32 @@ function CategoryGrid({
   // Categories are top level here (a parent already includes its children), so this doesn't double count.
   const totalBudget = categories.reduce((sum, c) => sum + c.monthlyBudget, 0);
   const num = (v: number) => (v > 0 ? formatNumberWhole(v, locale) : "–");
+  /** A number that opens what's in it; a dash stays a dash. */
+  const cell = (v: number, of: BreakdownSource) => (v > 0 ? <AmountButton of={of}>{num(v)}</AmountButton> : num(v));
+
+  const sources = useSources();
+  const { t: tb } = sources;
+  const span = { from: periods[0].from, to: periods[periods.length - 1].to };
+  const nameOf = (p: TrendPeriod) => periodLabel(p, bcp, "long", unit);
+  const perPeriod = (value: (p: TrendPeriod) => number, all: boolean) =>
+    periods
+      .filter((p) => all || unit !== "month" || !p.inProgress)
+      .map((p) => ({ from: p.from, to: p.to, label: nameOf(p), amount: value(p) }));
+  const spentIn = (p: TrendPeriod) => () => sources.spending(p, p.spent, { title: `${tb("spending")} · ${nameOf(p)}` });
+  const incomeIn = (p: TrendPeriod) => () => sources.income(p, p.income, { title: `${tb("income")} · ${nameOf(p)}` });
+  const loose = (p: TrendPeriod) => () => sources.inCategory(p, p.uncategorized, `${t("uncategorized")} · ${nameOf(p)}`, "none");
+  const averageNote = tb(unit === "month" ? "averageNoteOneTime" : "perWeekNote");
+  const sumOver = (value: (p: TrendPeriod) => number) => periods.reduce((s, p) => s + value(p), 0);
+  const ofBudgets = (): BreakdownSpec => ({
+    title: tb("budgetTotal"),
+    amount: totalBudget,
+    lines: [
+      ...categories
+        .filter((c) => c.monthlyBudget > 0)
+        .map((c) => ({ key: String(c.categoryId), label: c.label, swatch: c.color, amount: c.monthlyBudget })),
+      sources.totalLine(totalBudget),
+    ],
+  });
 
   return (
     <section className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-6 md:p-8">
@@ -869,7 +934,20 @@ function CategoryGrid({
                       </td>
                     );
                   })}
-                  {showAverage ? <td className="ps-3 text-end text-muted-foreground">{num(average)}</td> : null}
+                  {showAverage ? (
+                    <td className="ps-3 text-end text-muted-foreground">
+                      {cell(average, () => ({
+                        title: `${t(unit === "month" ? "gridAverage" : "gridAverageWeek")} · ${c.label}`,
+                        amount: average,
+                        note: averageNote,
+                        lines: perPeriod((p) => (p.byCategory[c.categoryId] ?? 0) - (p.oneTimeByCategory[c.categoryId] ?? 0), false).map((m) => ({
+                          key: m.from,
+                          label: m.label,
+                          amount: m.amount,
+                        })),
+                      }))}
+                    </td>
+                  ) : null}
                   {showBudget ? (
                   <td className="ps-1 text-end">
                     <BudgetEditPopover
@@ -895,7 +973,18 @@ function CategoryGrid({
                     {totalOver ? (
                       <span className="me-1.5 inline-block size-1.5 rounded-full bg-[var(--status-over)] align-middle" aria-label={t("overBudgetShort")} />
                     ) : null}
-                    {num(c.total)}
+                    {c.total > 0 ? (
+                      <button
+                        type="button"
+                        title={tb("show")}
+                        onClick={() => onOpenRow(c.categoryId)}
+                        className={cn("cursor-pointer rounded-sm outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring", AMOUNT_CUE)}
+                      >
+                        {num(c.total)}
+                      </button>
+                    ) : (
+                      num(c.total)
+                    )}
                   </td>
                 </tr>
               );
@@ -908,11 +997,16 @@ function CategoryGrid({
                   {t("uncategorized")}
                 </th>
                 {periods.map((p) => (
-                  <td key={p.from} className="px-2 text-end">{num(p.uncategorized)}</td>
+                  <td key={p.from} className="px-2 text-end">{cell(p.uncategorized, loose(p))}</td>
                 ))}
-                {showAverage ? <td className="ps-3 text-end">{num(averageOf((p) => p.uncategorized))}</td> : null}
+                {showAverage ? <td className="ps-3 text-end">{cell(averageOf((p) => p.uncategorized), () =>
+                      sources.months(t("uncategorized"), averageOf((p) => p.uncategorized), perPeriod((p) => p.uncategorized, false), {
+                        category: "none",
+                        note: tb(unit === "month" ? "averageNote" : "perWeekNote"),
+                      })
+                    )}</td> : null}
                 {showBudget ? <td /> : null}
-                <td className="ps-1 text-end">{num(uncategorized)}</td>
+                <td className="ps-1 text-end">{cell(uncategorized, () => sources.inCategory(span, uncategorized, t("uncategorized"), "none"))}</td>
               </tr>
             ) : null}
             <tr className="font-medium">
@@ -920,28 +1014,35 @@ function CategoryGrid({
                 {t("gridSpent")}
               </th>
               {periods.map((p) => (
-                <td key={p.from} className="border-t border-border px-2 pt-2 text-end">{num(p.spent)}</td>
+                <td key={p.from} className="border-t border-border px-2 pt-2 text-end">{cell(p.spent, spentIn(p))}</td>
               ))}
               {showAverage ? (
-                <td className="border-t border-border ps-3 pt-2 text-end">{num(averageOf((p) => p.spent - p.oneTime))}</td>
+                <td className="border-t border-border ps-3 pt-2 text-end">{cell(averageOf((p) => p.spent - p.oneTime), () =>
+                    sources.months(tb("spending"), averageOf((p) => p.spent - p.oneTime), perPeriod((p) => p.spent - p.oneTime, false), { note: averageNote })
+                  )}</td>
               ) : null}
               {showBudget ? (
                 <td className="border-t border-border ps-1 pt-2 text-end" title={t("gridBudgetTotal")}>
-                  {num(totalBudget)}
+                  {cell(totalBudget, ofBudgets)}
                 </td>
               ) : null}
-              <td className="border-t border-border ps-1 pt-2 text-end">{num(periods.reduce((s, p) => s + p.spent, 0))}</td>
+              <td className="border-t border-border ps-1 pt-2 text-end">{cell(sumOver((p) => p.spent), () => sources.spending(span, sumOver((p) => p.spent)))}</td>
             </tr>
             <tr className="text-muted-foreground">
               <th scope="row" className="sticky start-0 z-10 bg-card pe-3 py-1 text-start text-sm font-normal">
                 {t("gridIncome")}
               </th>
               {periods.map((p) => (
-                <td key={p.from} className="px-2 text-end">{num(p.income)}</td>
+                <td key={p.from} className="px-2 text-end">{cell(p.income, incomeIn(p))}</td>
               ))}
-              {showAverage ? <td className="ps-3 text-end">{num(averageOf((p) => p.income))}</td> : null}
+              {showAverage ? <td className="ps-3 text-end">{cell(averageOf((p) => p.income), () =>
+                    sources.months(tb("income"), averageOf((p) => p.income), perPeriod((p) => p.income, false), {
+                      of: "income",
+                      note: tb(unit === "month" ? "averageNote" : "perWeekNote"),
+                    })
+                  )}</td> : null}
               {showBudget ? <td /> : null}
-              <td className="ps-1 text-end">{num(periods.reduce((s, p) => s + p.income, 0))}</td>
+              <td className="ps-1 text-end">{cell(sumOver((p) => p.income), () => sources.income(span, sumOver((p) => p.income)))}</td>
             </tr>
           </tfoot>
         </table>

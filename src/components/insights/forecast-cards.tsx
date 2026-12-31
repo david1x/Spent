@@ -9,6 +9,8 @@ import { CardShell, CardAction } from "@/components/home/card-shell";
 import { AMBER_INK, formatK, parseLocalDate, bcpFor } from "@/components/home/home-format";
 import { ChartTooltip, ExpandableChart, TipBody, useChartTip } from "@/components/charts/chart-kit";
 import { cn } from "@/lib/utils";
+import { AmountButton, type BreakdownSource } from "@/components/breakdown/breakdown";
+import { useInsightSources } from "./insight-sources";
 import { day, money } from "./insight-format";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
@@ -24,6 +26,8 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
   const over = data.target !== null && data.mid > data.target;
   const delta = data.target !== null ? Math.abs(data.mid - data.target) : 0;
   const sourceKey = data.targetSource ?? "typical";
+  const from = useInsightSources().forecast(data);
+  const a = (chunks: React.ReactNode) => <AmountButton of={from.delta}>{chunks}</AmountButton>;
 
   return (
     <CardShell
@@ -33,9 +37,11 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-[2rem] leading-none font-semibold tracking-tight tabular-nums">
-          <bdi dir="ltr">
-            {money(data.low, locale)}–{money(data.high, locale)}
-          </bdi>
+          <AmountButton of={from.total}>
+            <bdi dir="ltr">
+              {money(data.low, locale)}–{money(data.high, locale)}
+            </bdi>
+          </AmountButton>
         </span>
         <span className="text-[13px] text-muted-foreground">
           {t("forecast.likelyBy", { end: day(data.periodEnd, locale) })}
@@ -52,18 +58,20 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
       </ExpandableChart>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[12.5px] sm:grid-cols-4">
-        <Legend swatch={<span className="size-2.5 rounded-sm bg-primary" />} label={t("forecast.spent")} help="forecastSpent" value={money(data.spent, locale)} />
+        <Legend swatch={<span className="size-2.5 rounded-sm bg-primary" />} label={t("forecast.spent")} help="forecastSpent" value={money(data.spent, locale)} of={from.spent} />
         <Legend
           swatch={<span className="size-2.5 rounded-sm" style={{ background: STRIPES }} />}
           label={t("forecast.fixed")}
           help="forecastFixed"
           value={money(data.fixedRemaining, locale)}
+          of={data.fixedItems.length > 0 ? from.fixed : undefined}
         />
         <Legend
           swatch={<span className="size-2.5 rounded-sm ring-1 ring-primary/30" style={{ background: BAND }} />}
           label={t("forecast.everyday")}
           help="forecastEveryday"
           value={`${money(data.low - base, locale)}–${money(data.high - base, locale)}`}
+          of={from.everyday}
         />
         {data.target !== null ? (
           <Legend
@@ -71,6 +79,7 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
             label={t(`forecast.target_${sourceKey}` as "forecast.target_target")}
             help="forecastTarget"
             value={money(data.target, locale)}
+            of={from.target}
           />
         ) : null}
       </dl>
@@ -78,8 +87,8 @@ export function ForecastCard({ data, upcoming }: { data: ForecastRange; upcoming
       {data.target !== null ? (
         <p className={cn("mt-4 text-[13px]", over ? AMBER_INK : "text-muted-foreground")}>
           {over
-            ? t(`forecast.over_${sourceKey}` as "forecast.over_target", { amount: money(delta, locale) })
-            : t(`forecast.under_${sourceKey}` as "forecast.under_target", { amount: money(delta, locale) })}
+            ? t.rich(`forecast.over_${sourceKey}` as "forecast.over_target", { amount: money(delta, locale), a })
+            : t.rich(`forecast.under_${sourceKey}` as "forecast.under_target", { amount: money(delta, locale), a })}
         </p>
       ) : null}
       <p className="mt-1.5 text-[11.5px] text-muted-foreground">
@@ -150,6 +159,7 @@ function RangeBar({ data, tall = false }: { data: ForecastRange; tall?: boolean 
 function ForecastExpanded({ data, upcoming }: { data: ForecastRange; upcoming: UpcomingCharge[] }) {
   const t = useTranslations("insights");
   const locale = useLocale() as Locale;
+  const { charge } = useInsightSources();
   const { containerRef, tip, show, hide } = useChartTip<HTMLDivElement>();
   const due = upcoming.filter((u) => u.date <= data.periodEnd && (u.kind === "recurring" || u.kind === "installment"));
   const columns = [...data.history.map((h) => ({ ...h, current: false })), { periodStart: data.periodStart, periodEnd: data.periodEnd, total: data.spent, current: true }];
@@ -224,10 +234,12 @@ function ForecastExpanded({ data, upcoming }: { data: ForecastRange; upcoming: U
                   <bdi>{u.merchant}</bdi>
                 </span>
                 <span className="font-medium tabular-nums">
-                  <bdi dir="ltr">
-                    {u.estimated ? "≈ " : ""}
-                    {money(u.amount, locale)}
-                  </bdi>
+                  <AmountButton of={() => charge(u)}>
+                    <bdi dir="ltr">
+                      {u.estimated ? "≈ " : ""}
+                      {money(u.amount, locale)}
+                    </bdi>
+                  </AmountButton>
                 </span>
               </li>
             ))}
@@ -238,7 +250,7 @@ function ForecastExpanded({ data, upcoming }: { data: ForecastRange; upcoming: U
   );
 }
 
-function Legend({ swatch, label, help, value }: { swatch: React.ReactNode; label: string; help: HelpTopic; value: string }) {
+function Legend({ swatch, label, help, value, of }: { swatch: React.ReactNode; label: string; help: HelpTopic; value: string; of?: BreakdownSource }) {
   return (
     <div className="min-w-0">
       <dt className="flex items-start gap-1.5 text-muted-foreground [&>span:first-child]:mt-1">
@@ -247,7 +259,9 @@ function Legend({ swatch, label, help, value }: { swatch: React.ReactNode; label
         <HelpTip topic={help} />
       </dt>
       <dd className="mt-0.5 font-medium tabular-nums">
-        <bdi dir="ltr">{value}</bdi>
+        <AmountButton of={of}>
+          <bdi dir="ltr">{value}</bdi>
+        </AmountButton>
       </dd>
     </div>
   );
@@ -259,6 +273,7 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
   const locale = useLocale() as Locale;
   const { containerRef, tip, show, hide } = useChartTip<HTMLDivElement>();
   const [selected, setSelected] = useState<string | null>(null);
+  const from = useInsightSources();
   const max = Math.max(...periods.map((p) => p.installments + p.recurring), 1);
   const plans = new Map<string, CommittedPeriod["plans"][number]>();
   for (const p of periods) for (const plan of p.plans) if (!plans.has(plan.merchant)) plans.set(plan.merchant, plan);
@@ -273,7 +288,11 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
         <p className="text-[13px] text-muted-foreground">
           {t.rich("committed.next", {
             amount: money(next.installments + next.recurring, locale),
-            b: (c) => <b className="font-semibold text-foreground tabular-nums">{c}</b>,
+            b: (c) => (
+              <b className="font-semibold text-foreground tabular-nums">
+                <AmountButton of={() => from.committed(next)}>{c}</AmountButton>
+              </b>
+            ),
           })}
         </p>
       ) : null}
@@ -368,7 +387,9 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
                 </span>
                 <span className="shrink-0 text-[11.5px] text-muted-foreground">{t("committed.paymentsLeft", { count: plan.remaining })}</span>
                 <span className="w-20 shrink-0 text-end font-medium tabular-nums">
-                  <bdi dir="ltr">{money(plan.amount, locale)}</bdi>
+                  <AmountButton of={() => from.merchant(plan.merchant, plan.amount, "out")}>
+                    <bdi dir="ltr">{money(plan.amount, locale)}</bdi>
+                  </AmountButton>
                 </span>
               </li>
             ))}
@@ -380,10 +401,12 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
                 </span>
                 <span className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums">{day(item.date, locale)}</span>
                 <span className="w-20 shrink-0 text-end font-medium tabular-nums">
-                  <bdi dir="ltr">
-                    {item.variable ? "≈ " : ""}
-                    {money(item.amount, locale)}
-                  </bdi>
+                  <AmountButton of={() => from.merchant(item.merchant, item.amount, "out")}>
+                    <bdi dir="ltr">
+                      {item.variable ? "≈ " : ""}
+                      {money(item.amount, locale)}
+                    </bdi>
+                  </AmountButton>
                 </span>
               </li>
             ))}
@@ -397,7 +420,11 @@ export function CommittedCard({ periods }: { periods: CommittedPeriod[] }) {
                 <bdi>{plan.merchant}</bdi>
               </span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
-                {t("committed.planLine", { amount: money(plan.amount, locale), end: day(plan.endsOn, locale, { day: undefined }) })}
+                {t.rich("committed.planLine", {
+                  amount: money(plan.amount, locale),
+                  end: day(plan.endsOn, locale, { day: undefined }),
+                  a: (c) => <AmountButton of={() => from.merchant(plan.merchant, plan.amount, "out")}>{c}</AmountButton>,
+                })}
               </span>
             </li>
           ))}

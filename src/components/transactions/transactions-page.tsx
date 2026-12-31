@@ -23,6 +23,8 @@ import {
 import {
   getCategories,
   getTransactions,
+  transactionListQuery,
+  type TransactionListQuery,
   getTransactionsSummary,
   listIntegrations,
   listMovedInCards,
@@ -124,6 +126,15 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
   const dates = budgetPeriod.byBill && ((preset === "custom" && byHand) || datesBy === "purchase") ? "purchase" : undefined;
   const listFrom = reviewOnly ? undefined : from;
   const listTo = reviewOnly ? undefined : to;
+  const filters: TransactionListQuery = {
+    from: listFrom,
+    to: listTo,
+    dates,
+    review: reviewOnly || undefined,
+    search: search.trim() || undefined,
+    categoryIds: expandedCategoryIds,
+    accounts: accountFilter.length > 0 ? accountFilter : undefined,
+  };
   const transactionsQuery = useQuery({
     queryKey: [
       "transactions",
@@ -141,13 +152,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
     ],
     queryFn: () =>
       getTransactions({
-        from: listFrom,
-        to: listTo,
-        dates,
-        review: reviewOnly || undefined,
-        search: search.trim() || undefined,
-        categoryIds: expandedCategoryIds,
-        accounts: accountFilter.length > 0 ? accountFilter : undefined,
+        ...filters,
         limit: TRANSACTIONS_PAGE_SIZE,
         offset: page * TRANSACTIONS_PAGE_SIZE,
         kind: segment,
@@ -297,6 +302,7 @@ export function TransactionsPage({ initial }: { initial?: TransactionsInitialFil
         ) : (
           <SummaryStrip
             aggregates={aggregates}
+            list={transactionListQuery(filters).toString()}
             loading={tableInitialLoading}
             pendingReviewCount={summaryQuery.data?.pendingReviewCount ?? 0}
             uncategorizedCount={summaryQuery.data?.uncategorizedCount ?? 0}

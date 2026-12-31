@@ -34,7 +34,7 @@ export function BillContentsCard() {
       help="billCategories"
       action={<CardAction href={`/bills?cycle=${current.to}`}>{t("allPurchases")}</CardAction>}
     >
-      <CategoryBars detail={data} />
+      <CategoryBars detail={data} cards={current.cards} />
     </CardShell>
   );
 }

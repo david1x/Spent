@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,11 +9,15 @@ import { translateCategoryName } from "@/lib/i18n-data";
 import type { DashboardSummary } from "@/lib/types";
 import type { Locale } from "@/i18n/routing";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountButton, type BreakdownSource, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 
 interface HeroCardProps {
   data: DashboardSummary | undefined;
   loading: boolean;
   monthLabel: string;
+  from: string;
+  to: string;
 }
 
 type PaceVerdict =
@@ -38,10 +43,11 @@ function computeVerdict(
   return "onSchedule";
 }
 
-export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
+export function HeroCard({ data, loading, monthLabel, from, to }: HeroCardProps) {
   const t = useTranslations("dashboard");
   const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
+  const sources = useSources();
 
   if (loading || !data) {
     return (
@@ -83,8 +89,34 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
   const uncategorized = periodTotal - categorized >= 1 ? periodTotal - categorized : 0;
   const grandTotal = categorized + uncategorized;
 
+  const range = { from, to };
+  /** One category; a group opens as the categories in it. */
+  const ofCategory = (c: (typeof sorted)[number]) => (): BreakdownSpec => {
+    const name = translateCategoryName(c.categoryName, tCat);
+    const inside = c.isParent ? categoriesWithData.filter((x) => x.parentId === c.categoryId) : [];
+    return sources.inCategory(range, c.spent, name, [c.categoryId, ...inside.map((x) => x.categoryId)]);
+  };
+  const ofSpent = () => sources.spending(range, periodTotal);
+  const ofBudget = () => sources.target(range, totalBudget, budgetedSpent);
+  const ofGap = () =>
+    budgetedSpent > totalBudget
+      ? sources.targetGap(range, totalBudget, budgetedSpent)
+      : sources.schedule(range, totalBudget, budgetedSpent, totalBudget * (timeElapsedPercent / 100), `${Math.round(timeElapsedPercent)}%`);
+  const ofRest = (): BreakdownSpec => ({
+    title: sources.t("moreCategories"),
+    amount: restTotal,
+    lines: rest.map((c) => ({
+      key: String(c.categoryId),
+      label: translateCategoryName(c.categoryName, tCat),
+      swatch: c.categoryColor,
+      amount: c.spent,
+      open: ofCategory(c),
+    })),
+  });
+
   const legend = [
     ...topFour.map((c) => ({
+      of: ofCategory(c),
       name: translateCategoryName(c.categoryName, tCat),
       color: c.categoryColor,
       amount: c.spent,
@@ -93,6 +125,7 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
     ...(rest.length > 0
       ? [
           {
+            of: ofRest,
             name: t("moreCategories", { count: rest.length }),
             color: "#9AA4B2",
             amount: restTotal,
@@ -103,6 +136,7 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
     ...(uncategorized > 0
       ? [
           {
+            of: () => sources.inCategory(range, uncategorized, t("uncategorized"), "none"),
             name: t("uncategorized"),
             color: "var(--muted-foreground)",
             amount: uncategorized,
@@ -146,6 +180,8 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
           displaySpent={hasBudget ? budgetedSpent : periodTotal}
           totalBudget={totalBudget}
           locale={locale}
+          ofSpent={ofSpent}
+          ofBudget={ofBudget}
         />
       </h2>
       {legend.length > 0 && (
@@ -160,7 +196,7 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
                 />
                 <span className="font-medium">{seg.name}</span>
                 <span className="tabular-nums text-muted-foreground">
-                  {formatWhole(seg.amount, locale)} {"·"}{" "}
+                  <AmountButton of={seg.of}>{formatWhole(seg.amount, locale)}</AmountButton> {"·"}{" "}
                   {Math.round(seg.pct)}%
                 </span>
               </div>
@@ -193,6 +229,9 @@ export function HeroCard({ data, loading, monthLabel }: HeroCardProps) {
               timeElapsedPercent={timeElapsedPercent}
               verdict={verdict}
               locale={locale}
+              ofSpent={ofSpent}
+              ofBudget={ofBudget}
+              ofGap={ofGap}
             />
           </div>
           {body}
@@ -226,6 +265,8 @@ function HeroPhrase({
   displaySpent,
   totalBudget,
   locale,
+  ofSpent,
+  ofBudget,
 }: {
   hasBudget: boolean;
   verdict: PaceVerdict;
@@ -233,10 +274,13 @@ function HeroPhrase({
   displaySpent: number;
   totalBudget: number;
   locale: Locale;
+  ofSpent: BreakdownSource;
+  ofBudget: BreakdownSource;
 }) {
   const t = useTranslations("dashboard");
   const amount = formatWhole(displaySpent, locale);
   const budget = formatWhole(totalBudget, locale);
+  const plain = { a: (chunks: ReactNode) => <AmountButton of={ofSpent}>{chunks}</AmountButton> };
 
   // A pay cycle's label is a date range ("8 Oct – 7 Nov"), which reads badly
   // mid-sentence, so cycles get their own wording.
@@ -245,15 +289,12 @@ function HeroPhrase({
     return (
       <span>
         {isPayCycle
-          ? t("phraseSpentThisCycle", { amount })
-          : t("phraseSpentThis", { amount, month: monthLabel })}
+          ? t.rich("phraseSpentThisCycle", { amount, ...plain })
+          : t.rich("phraseSpentThis", { amount, month: monthLabel, ...plain })}
       </span>
     );
   }
 
-  const lead = isPayCycle
-    ? t("phraseLeadCycle", { amount, budget })
-    : t("phraseLead", { amount, budget, month: monthLabel });
   const tail =
     verdict === "overBudget"
       ? t("phraseOver")
@@ -281,25 +322,17 @@ function HeroPhrase({
       ? "text-[var(--status-over)]"
       : "text-[var(--status-on-track)]";
 
-  const leadParts = lead.split(amount);
-  const renderLead =
-    leadParts.length === 2 ? (
-      <>
-        {leadParts[0]}
-        <span
-          className={
-            verdict === "overBudget" || verdict === "headsUp"
-              ? "text-[var(--status-over)]"
-              : "text-[var(--status-on-track)]"
-          }
-        >
-          {amount}
-        </span>
-        {leadParts[1]}
-      </>
-    ) : (
-      lead
-    );
+  const parts = {
+    amount,
+    budget,
+    a: (chunks: ReactNode) => (
+      <span className={toneClass}>
+        <AmountButton of={ofSpent}>{chunks}</AmountButton>
+      </span>
+    ),
+    b: (chunks: ReactNode) => <AmountButton of={ofBudget}>{chunks}</AmountButton>,
+  };
+  const renderLead = isPayCycle ? t.rich("phraseLeadCycle", parts) : t.rich("phraseLead", { ...parts, month: monthLabel });
 
   const tailParts = tail.split(toneWord);
   const renderTail =
@@ -328,6 +361,9 @@ function PaceGauge({
   timeElapsedPercent,
   verdict,
   locale,
+  ofSpent,
+  ofBudget,
+  ofGap,
 }: {
   periodTotal: number;
   budgetedSpent: number;
@@ -335,6 +371,9 @@ function PaceGauge({
   timeElapsedPercent: number;
   verdict: PaceVerdict;
   locale: Locale;
+  ofSpent: BreakdownSource;
+  ofBudget: BreakdownSource;
+  ofGap: BreakdownSource;
 }) {
   const t = useTranslations("dashboard");
   const size = 200;
@@ -433,17 +472,18 @@ function PaceGauge({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center px-9 text-center">
         <div className="text-[1.6rem] leading-none font-semibold tracking-tight tabular-nums">
-          {formatWhole(hasBudget ? budgetedSpent : periodTotal, locale)}
+          <AmountButton of={ofSpent}>{formatWhole(hasBudget ? budgetedSpent : periodTotal, locale)}</AmountButton>
         </div>
         {hasBudget && (
           <div className="mt-1.5 text-[11px] text-muted-foreground tabular-nums">
-            {t("ofBudget", { amount: formatWhole(totalBudget, locale) })}
+            <AmountButton of={ofBudget}>{t("ofBudget", { amount: formatWhole(totalBudget, locale) })}</AmountButton>
           </div>
         )}
         <div
           className={`mt-1 text-xs ${hasBudget ? verdictClass : "text-muted-foreground"}`}
         >
-          {verdictText}
+          {/* How far from the target or from today's part of it. */}
+          {hasBudget && verdictText !== t("verdictOnSchedule") ? <AmountButton of={ofGap}>{verdictText}</AmountButton> : verdictText}
         </div>
       </div>
     </div>

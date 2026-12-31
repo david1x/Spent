@@ -349,7 +349,7 @@ export function settleStalePending(
   return removed;
 }
 
-interface QueryParams {
+export interface QueryParams {
   from?: string;
   to?: string;
   search?: string;
@@ -459,6 +459,44 @@ export function queryTransactions(
   aggregates?: TransactionListAggregates;
 } {
   const db = getDb();
+  const { conditions, values } = listConditions(workspaceId, params);
+
+  // Segment counts ignore the type filter, so capture the WHERE before it.
+  const baseWhere = `WHERE ${conditions.join(" AND ")}`;
+  const kindSql = kindFilterSql(params.kind ?? "all");
+  if (kindSql) conditions.push(kindSql);
+
+  const where = `WHERE ${conditions.join(" AND ")}`;
+
+  const sortSql = resolveSortSql(params.sort);
+  const sortOrder = params.order === "asc" ? "ASC" : "DESC";
+  const limit = Math.min(params.limit ?? 50, 200);
+  const offset = params.offset ?? 0;
+
+  const countRow = db
+    .prepare(`SELECT COUNT(*) as total FROM transactions t ${where}`)
+    .get(...values) as { total: number };
+
+  const rows = db
+    .prepare(
+      `${TRANSACTION_LIST_SELECT}
+       ${where}
+       ORDER BY ${sortSql} ${sortOrder}, t.id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...values, limit, offset);
+
+  return {
+    transactions: rows.map(mapTransactionRow),
+    total: countRow.total,
+    aggregates: params.withAggregates
+      ? queryListAggregates(baseWhere, where, values)
+      : undefined,
+  };
+}
+
+/** What the list is filtered to, apart from its type filter. */
+function listConditions(workspaceId: number, params: QueryParams): { conditions: string[]; values: (string | number)[] } {
   const conditions: string[] = ["t.workspace_id = ?"];
   const values: (string | number)[] = [workspaceId];
 
@@ -513,39 +551,28 @@ export function queryTransactions(
   }
   // The budget scope (bank bundles) narrows the list like every total.
   conditions.push(scopeSql("t"));
+  return { conditions, values };
+}
 
-  // Segment counts ignore the type filter, so capture the WHERE before it.
-  const baseWhere = `WHERE ${conditions.join(" AND ")}`;
-  const kindSql = kindFilterSql(params.kind ?? "all");
-  if (kindSql) conditions.push(kindSql);
-
-  const where = `WHERE ${conditions.join(" AND ")}`;
-
-  const sortSql = resolveSortSql(params.sort);
-  const sortOrder = params.order === "asc" ? "ASC" : "DESC";
-  const limit = Math.min(params.limit ?? 50, 200);
-  const offset = params.offset ?? 0;
-
-  const countRow = db
-    .prepare(`SELECT COUNT(*) as total FROM transactions t ${where}`)
-    .get(...values) as { total: number };
-
-  const rows = db
+/** The rows behind one of the totals above the list (see queryListAggregates). `amount` is each one's part. */
+export function listTotalRows(
+  workspaceId: number,
+  params: QueryParams,
+  total: "spent" | "income" | "notCounted"
+): { id: number; amount: number }[] {
+  const { conditions, values } = listConditions(workspaceId, params);
+  const counted = countedRowSql();
+  const only = {
+    spent: `${counted} AND t.kind = 'expense'`,
+    income: `${counted} AND t.kind = 'income'`,
+    notCounted: `NOT ${counted} AND t.charged_amount < 0`,
+  }[total];
+  return getDb()
     .prepare(
-      `${TRANSACTION_LIST_SELECT}
-       ${where}
-       ORDER BY ${sortSql} ${sortOrder}, t.id DESC
-       LIMIT ? OFFSET ?`
+      `SELECT t.id, ${total === "income" ? "" : "-"}t.charged_amount AS amount FROM transactions t
+       WHERE ${conditions.join(" AND ")} AND t.status = 'completed' AND ${only}`
     )
-    .all(...values, limit, offset);
-
-  return {
-    transactions: rows.map(mapTransactionRow),
-    total: countRow.total,
-    aggregates: params.withAggregates
-      ? queryListAggregates(baseWhere, where, values)
-      : undefined,
-  };
+    .all(...values) as { id: number; amount: number }[];
 }
 
 function queryListAggregates(

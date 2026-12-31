@@ -316,12 +316,14 @@ async function handleGET(request: Request) {
     if (!top) return;
     const row = changeRows.get(top.id) ?? {
       categoryId: top.id,
+      ids: [],
       name: top.name,
       color: top.color,
       current: 0,
       previous: 0,
     };
     row[field] += amount;
+    if (!row.ids.includes(categoryId)) row.ids.push(categoryId);
     changeRows.set(top.id, row);
   };
   for (const s of currentSpend) addChange(s.categoryId, "current", s.amount);
@@ -334,6 +336,7 @@ async function handleGET(request: Request) {
   if (uncategorizedNow >= 1 || uncategorizedThen >= 1) {
     changeRows.set(UNCATEGORIZED_ID, {
       categoryId: UNCATEGORIZED_ID,
+      ids: [],
       name: "",
       color: "#8A94A3",
       current: Math.max(0, uncategorizedNow),

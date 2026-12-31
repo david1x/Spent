@@ -11,6 +11,8 @@ import { formatCurrency } from "@/lib/formatters";
 import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
 import { cn } from "@/lib/utils";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountCover, COVERED_AMOUNT, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatWhole } from "@/components/home/home-format";
 import { StatusPill, useBillDay } from "./bill-status";
@@ -51,7 +53,7 @@ export function BillDetail({ cycle }: { cycle: BillCycle }) {
             {t("byCategory")}
             <HelpTip topic="billCategories" />
           </SectionTitle>
-          {isLoading ? <Skeleton className="h-40 w-full rounded-lg" /> : data ? <CategoryBars detail={data} /> : null}
+          {isLoading ? <Skeleton className="h-40 w-full rounded-lg" /> : data ? <CategoryBars detail={data} cards={cycle.cards} /> : null}
         </section>
       </div>
       <section className="min-w-0">
@@ -83,9 +85,16 @@ function CardLine({ card }: { card: BillCard }) {
   const nameOf = useCardName();
   const day = useBillDay();
   const exact = (n: number) => formatCurrency(Math.abs(n), "ILS", locale);
+  const sources = useSources();
+  const ofCard = (): BreakdownSpec => ({
+    title: sources.t("cardBill", { card: `${nameOf(card)} \u2066${accountTailText(card.accountNumber)}\u2069` }),
+    amount: card.total,
+    rows: { of: "statement", credentialId: card.credentialId, accountNumber: card.accountNumber, date: card.date, immediate: card.immediate },
+  });
   const gap = card.debit ? card.debit.amount - card.total : 0;
   return (
-    <li className="flex items-start gap-3 py-2.5 text-[13px]">
+    <li className="group/amount relative -mx-2 flex items-start gap-3 rounded-md px-2 py-2.5 text-[13px] transition-colors hover:bg-muted/50">
+      <AmountCover of={ofCard} label={nameOf(card)} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">
@@ -110,7 +119,7 @@ function CardLine({ card }: { card: BillCard }) {
                     : t("notSeen", { count: card.count })}
         </p>
       </div>
-      <Amount value={card.total} locale={locale} className="font-medium" />
+      <Amount value={card.total} locale={locale} className={cn("font-medium", COVERED_AMOUNT)} />
     </li>
   );
 }
@@ -127,7 +136,8 @@ export function Amount({ value, locale, className }: { value: number; locale: Lo
 }
 
 /** What the bill went on, largest first. The small ones fold into one line. */
-export function CategoryBars({ detail }: { detail: BillCycleDetail }) {
+export function CategoryBars({ detail, cards }: { detail: BillCycleDetail; cards: BillCard[] }) {
+  const sources = useSources();
   const t = useTranslations("bills");
   const tHome = useTranslations("home");
   const tCat = useTranslations("categoriesSeeded");
@@ -138,11 +148,44 @@ export function CategoryBars({ detail }: { detail: BillCycleDetail }) {
   const cut = rows.length > SHOWN_CATEGORIES + 1 ? SHOWN_CATEGORIES : rows.length;
   const rest = rows.slice(cut);
   const max = Math.max(...rows.map((r) => r.total), 1);
-  const line = (key: string, name: string, total: number, color: string) => (
-    <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 text-[13px]">
+  const nameOf = (c: (typeof rows)[number]) => (c.name ? translateCategoryName(c.name, tCat) : tHome("uncategorized"));
+  const ofCategory = (c: (typeof rows)[number]) => (): BreakdownSpec => ({
+    title: nameOf(c),
+    amount: c.total,
+    rows: detail.purchases
+      .filter((p) => p.categoryId === c.categoryId)
+      .map((p) => {
+        const card = cards.find((x) => x.credentialId === p.credentialId);
+        return {
+          ...p,
+          accountLabel: card?.label ?? null,
+          provider: card?.provider ?? "",
+          pending: p.status === "pending",
+          spreadMonths: null,
+        };
+      }),
+  });
+  const restTotal = rest.reduce((s, c) => s + c.total, 0);
+  const ofRest = (): BreakdownSpec => ({
+    title: sources.t("moreCategories"),
+    amount: restTotal,
+    lines: rest.map((c) => ({
+      key: String(c.categoryId),
+      label: nameOf(c),
+      swatch: c.color ?? "var(--muted-foreground)",
+      amount: c.total,
+      open: ofCategory(c),
+    })),
+  });
+  const line = (key: string, name: string, total: number, color: string, of: () => BreakdownSpec) => (
+    <li
+      key={key}
+      className="group/amount relative -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-muted/50"
+    >
+      <AmountCover of={of} label={name} />
       <span className="truncate">{name}</span>
       <span className="font-medium tabular-nums">
-        <bdi dir="ltr">
+        <bdi dir="ltr" className={COVERED_AMOUNT}>
           {total < 0 ? "+" : ""}
           {formatWhole(total, locale)}
         </bdi>
@@ -162,13 +205,14 @@ export function CategoryBars({ detail }: { detail: BillCycleDetail }) {
         .map((c) =>
           line(
             String(c.categoryId),
-            c.name ? translateCategoryName(c.name, tCat) : tHome("uncategorized"),
+            nameOf(c),
             c.total,
-            c.color ?? "var(--muted-foreground)"
+            c.color ?? "var(--muted-foreground)",
+            ofCategory(c)
           )
         )}
       {rest.length > 0
-        ? line("rest", t("moreCategories", { count: rest.length }), rest.reduce((s, c) => s + c.total, 0), "var(--muted-foreground)")
+        ? line("rest", t("moreCategories", { count: rest.length }), restTotal, "var(--muted-foreground)", ofRest)
         : null}
     </ul>
   );

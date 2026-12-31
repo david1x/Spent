@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { handOverStored, refreshChoices, saveChoices } from "@/lib/choices";
 import { useEffect, useState, type ReactNode } from "react";
 
 /** How often a visible page asks whether the data changed. The check is one tiny query. */
@@ -58,10 +59,13 @@ function LiveData() {
         if (!res.ok) return;
         const { version } = (await res.json()) as { version: string };
         if (seen !== null && version !== seen) {
+          // Accounts or numbers picked on another device: first, so the refetch asks for the right ones.
+          await refreshChoices();
           // Only queries on screen refetch now; the rest refetch when next shown.
           void queryClient.invalidateQueries();
         }
         seen = version;
+        void saveChoices();
       } catch {
         // Server restarting or offline; try again on the next tick.
       } finally {
@@ -70,6 +74,9 @@ function LiveData() {
     };
 
     void check();
+    void handOverStored().then((changed) => {
+      if (changed) void queryClient.invalidateQueries();
+    });
     const timer = window.setInterval(check, LIVE_CHECK_MS);
     const onShow = () => void check();
     document.addEventListener("visibilitychange", onShow);

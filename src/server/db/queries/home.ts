@@ -54,6 +54,8 @@ export function getCashFlow(
     .get(workspaceId, from, to) as { total: number; count: number };
   const saved = savedBetween(workspaceId, from, to, scopeSql("t"));
   return {
+    from,
+    to,
     income: income.total,
     expenses: expenses.total,
     saved,

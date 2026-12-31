@@ -170,7 +170,7 @@ function renderCard(section: CardSection, data: HomePayload) {
     case "thisMonth":
       return data.thisMonth ? <ThisMonthCard data={data.thisMonth} /> : null;
     case "cashFlow":
-      return data.cashFlow ? <CashFlowCard data={data.cashFlow} period={periodOf(data)} /> : null;
+      return data.cashFlow ? <CashFlowCard data={data.cashFlow} /> : null;
     case "categorySnapshot":
       return data.categorySnapshot ? (
         <CategorySnapshotCard

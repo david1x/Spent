@@ -116,7 +116,7 @@ export interface CashEvent {
   /** Set when months close on the card bill: the last day of the month this bill closes. */
   billMonth?: string;
   /** Card statements: which card, how many purchases, and whether it still takes new ones. */
-  card?: { credentialId: number; accountNumber: string; count: number; open: boolean };
+  card?: { credentialId: number; accountNumber: string; count: number; open: boolean; immediate: boolean };
 }
 
 export interface CashStatus {

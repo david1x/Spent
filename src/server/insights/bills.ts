@@ -142,6 +142,17 @@ function cardRows(workspaceId: number, today: string, since: string): (CardRow &
   return rows.map((r) => ({ ...r, bill: r.status === "pending" && r.charged <= today ? nextBillOf(r) : r.charged }));
 }
 
+/** The purchases on one card's statement. */
+export function statementRows(
+  workspaceId: number,
+  s: { credentialId: number; accountNumber: string; date: string; immediate: boolean },
+  now = new Date()
+): { id: number; amount: number }[] {
+  return cardRows(workspaceId, toISODay(now), s.date)
+    .filter((r) => r.cid === s.credentialId && r.acc === s.accountNumber && r.bill === s.date && isImmediate(r) === s.immediate)
+    .map((r) => ({ id: r.id, amount: -r.amount }));
+}
+
 /** Every card statement charged on or after `since`, with whether the bank was seen paying it. */
 export function loadStatements(workspaceId: number, today: string, since: string): Statement[] {
   const found = new Map<string, Statement>();

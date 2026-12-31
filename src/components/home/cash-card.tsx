@@ -12,6 +12,8 @@ import { accountTailText } from "@/lib/account-tail";
 import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { HelpTip } from "@/components/ui/help-tip";
+import { AmountButton, AmountCover, COVERED_AMOUNT, type BreakdownSource, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { useAccess } from "@/components/access-provider";
 import { translateProviderName } from "@/lib/i18n-data";
 import { CardShell, CardSkeleton } from "./card-shell";
@@ -32,10 +34,13 @@ const sqliteDate = (value: string) => new Date(value.replace(" ", "T") + "Z");
  */
 export function CashCard() {
   const t = useTranslations("home.cash");
-  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: getCash });
+  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: () => getCash() });
+
+  const sources = useSources();
 
   if (isLoading) return <CardSkeleton label={t("label")} height={220} />;
   if (!data) return null;
+  const cash = sources.cash(data);
   const hasBalance = data.accounts.length > 0;
   const showAccounts = data.hasBank || hasBalance;
   if (!showAccounts && data.events.length + data.later.length === 0) return null;
@@ -49,6 +54,8 @@ export function CashCard() {
             available={data.available}
             savings={data.savings}
             withoutBalance={data.withoutBalance}
+            ofAvailable={cash.available}
+            ofAccount={cash.account}
           />
         ) : null}
         <Timeline
@@ -57,6 +64,9 @@ export function CashCard() {
           periodEnd={data.periodEnd}
           projected={hasBalance ? data.projected : null}
           projectedAfterLater={hasBalance ? data.projectedAfterLater : null}
+          ofEvent={cash.event}
+          ofTotal={hasBalance ? cash.projected : () => cash.events(sources.t("dueTitle", { date: sources.day(data.periodEnd) }), data.events)}
+          ofLater={cash.projectedAfterLater}
           listOnly={data.cycle !== null}
           wide={!showAccounts}
         />
@@ -70,11 +80,15 @@ function Balance({
   available,
   savings,
   withoutBalance,
+  ofAvailable,
+  ofAccount,
 }: {
   accounts: CashAccount[];
   available: number;
   savings: number;
   withoutBalance: AccountWithoutBalance[];
+  ofAvailable: BreakdownSource;
+  ofAccount: (a: CashAccount) => BreakdownSpec;
 }) {
   const t = useTranslations("home.cash");
   const locale = useLocale() as Locale;
@@ -99,10 +113,12 @@ function Balance({
     <div className="min-w-0">
       {accounts.length > 0 ? (
         <div className="font-serif text-[2.25rem] leading-none tabular-nums">
-          <bdi dir="ltr">
-            {available < 0 ? "−" : ""}
-            {formatWhole(available, locale)}
-          </bdi>
+          <AmountButton of={ofAvailable}>
+            <bdi dir="ltr">
+              {available < 0 ? "−" : ""}
+              {formatWhole(available, locale)}
+            </bdi>
+          </AmountButton>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground text-pretty">{t("noBalance")}</p>
@@ -146,10 +162,12 @@ function Balance({
               </button>
             )}
             <span className="shrink-0 text-end tabular-nums">
-              <bdi dir="ltr">
-                {a.balance < 0 ? "−" : ""}
-                {a.currency === "ILS" ? formatWhole(a.balance, locale) : formatCurrency(a.balance, a.currency, locale)}
-              </bdi>
+              <AmountButton of={() => ofAccount(a)}>
+                <bdi dir="ltr">
+                  {a.balance < 0 ? "−" : ""}
+                  {a.currency === "ILS" ? formatWhole(a.balance, locale) : formatCurrency(a.balance, a.currency, locale)}
+                </bdi>
+              </AmountButton>
               {a.currency !== "ILS" ? (
                 <span className="block text-[11px] text-muted-foreground">
                   <bdi dir="ltr">≈ {formatWhole(a.balanceIls, locale)}</bdi>
@@ -196,6 +214,9 @@ function Timeline({
   periodEnd,
   projected,
   projectedAfterLater,
+  ofEvent,
+  ofTotal,
+  ofLater,
   listOnly,
   wide,
 }: {
@@ -204,6 +225,9 @@ function Timeline({
   periodEnd: string;
   projected: number | null;
   projectedAfterLater: number | null;
+  ofEvent: (e: CashEvent) => BreakdownSpec;
+  ofTotal: BreakdownSource;
+  ofLater: BreakdownSource;
   /** The headline card above already says what it all comes to. */
   listOnly: boolean;
   wide: boolean;
@@ -227,7 +251,7 @@ function Timeline({
       ) : (
         <ul className="mt-1.5 divide-y divide-border text-[13px]">
           {shown.map((e, i) => (
-            <EventRow key={`${e.date}-${e.label}-${i}`} event={e} day={day(e.date)} />
+            <EventRow key={`${e.date}-${e.label}-${i}`} event={e} day={day(e.date)} of={() => ofEvent(e)} />
           ))}
         </ul>
       )}
@@ -248,10 +272,12 @@ function Timeline({
             {projected !== null ? t("expectedOn", { date: day(periodEnd) }) : t("dueBefore", { date: day(periodEnd) })}
           </span>
           <span className="font-serif text-[1.5rem] leading-none tabular-nums">
-            <bdi dir="ltr">
-              {(projected ?? due) < 0 ? "−" : projected === null && due > 0 ? "+" : ""}
-              {formatWhole(projected ?? due, locale)}
-            </bdi>
+            <AmountButton of={ofTotal}>
+              <bdi dir="ltr">
+                {(projected ?? due) < 0 ? "−" : projected === null && due > 0 ? "+" : ""}
+                {formatWhole(projected ?? due, locale)}
+              </bdi>
+            </AmountButton>
           </span>
         </div>
         {projected !== null && projected < 0 ? (
@@ -269,7 +295,7 @@ function Timeline({
           <p className="mt-0.5 text-xs text-muted-foreground">{t("earlyNextHint")}</p>
           <ul className="mt-1.5 divide-y divide-border text-[13px]">
             {(showLater ? later : later.slice(0, SHOWN_EVENTS)).map((e, i) => (
-              <EventRow key={`later-${e.date}-${e.label}-${i}`} event={e} day={day(e.date)} />
+              <EventRow key={`later-${e.date}-${e.label}-${i}`} event={e} day={day(e.date)} of={() => ofEvent(e)} />
             ))}
           </ul>
           {later.length > SHOWN_EVENTS ? (
@@ -285,10 +311,12 @@ function Timeline({
             <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 text-[13px]">
               <span className="text-muted-foreground">{t("afterThem")}</span>
               <span className="font-medium tabular-nums">
-                <bdi dir="ltr">
-                  {projectedAfterLater < 0 ? "−" : ""}
-                  {formatWhole(projectedAfterLater, locale)}
-                </bdi>
+                <AmountButton of={ofLater}>
+                  <bdi dir="ltr">
+                    {projectedAfterLater < 0 ? "−" : ""}
+                    {formatWhole(projectedAfterLater, locale)}
+                  </bdi>
+                </AmountButton>
               </span>
             </div>
           ) : null}
@@ -298,12 +326,13 @@ function Timeline({
   );
 }
 
-function EventRow({ event, day }: { event: CashEvent; day: string }) {
+function EventRow({ event, day, of }: { event: CashEvent; day: string; of: BreakdownSource }) {
   const t = useTranslations("home.cash");
   const locale = useLocale() as Locale;
   const tail = event.card ? accountTailText(event.card.accountNumber) : null;
   return (
-    <li className="flex items-center gap-2.5 py-1.5">
+    <li className="group/amount relative -mx-2 flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/50">
+      <AmountCover of={of} label={event.label} />
       <span className="w-12 shrink-0 text-[11.5px] leading-tight text-muted-foreground tabular-nums">
         {day}
         {event.late ? <span className="block text-[10px] font-medium text-status-over">{t("late")}</span> : null}
@@ -330,7 +359,7 @@ function EventRow({ event, day }: { event: CashEvent; day: string }) {
         ) : null}
       </span>
       <span className={cn("shrink-0 text-end font-medium tabular-nums", event.kind === "income" && "text-primary")}>
-        <bdi dir="ltr">
+        <bdi dir="ltr" className={COVERED_AMOUNT}>
           {event.estimated ? "≈ " : ""}
           {event.amount < 0 ? "−" : "+"}
           {formatWhole(event.amount, locale)}

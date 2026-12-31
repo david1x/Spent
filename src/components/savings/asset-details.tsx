@@ -12,9 +12,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { deleteAssetValue, deleteManualTransaction } from "@/lib/api";
 import type { Asset } from "@/lib/assets-types";
 import { toISODay } from "@/lib/period";
+import { AmountButton, type BreakdownSource } from "@/components/breakdown/breakdown";
 import { cn } from "@/lib/utils";
 import { useAssetKind, useAssetName } from "./asset-card";
 import { dayText, signed, whole } from "./asset-format";
+import { useAssetSources } from "./asset-sources";
 import { AssetDialogShell } from "./form-kit";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 
@@ -53,11 +55,12 @@ function Details({ asset }: { asset: Asset }) {
     setAsking(null);
   };
 
-  type Stat = { label: string; text: string; help?: HelpTopic };
+  const from = useAssetSources();
+  type Stat = { label: string; text: string; help?: HelpTopic; of: BreakdownSource };
   const stats: Stat[] = [
-    { label: t("value"), text: whole(asset.value, locale), help: "assetValue" },
-    ...(asset.putIn !== null ? [{ label: t("putIn"), text: whole(asset.putIn, locale), help: "assetPutIn" } as Stat] : []),
-    ...(asset.gain !== null ? [{ label: t("gain"), text: signed(asset.gain, locale) }] : []),
+    { label: t("value"), text: whole(asset.value, locale), help: "assetValue", of: () => from.value(asset) },
+    ...(asset.putIn !== null ? [{ label: t("putIn"), text: whole(asset.putIn, locale), help: "assetPutIn", of: () => from.putIn(asset) } as Stat] : []),
+    ...(asset.gain !== null ? [{ label: t("gain"), text: signed(asset.gain, locale), of: () => from.gain(asset) }] : []),
   ];
   const removeButton = (key: string, label: string, action: () => Promise<unknown>, undo = false) => {
     if (readOnly || !byHand) return null;
@@ -94,7 +97,9 @@ function Details({ asset }: { asset: Asset }) {
               {s.help ? <HelpTip topic={s.help} /> : null}
             </dt>
             <dd className="mt-1 truncate text-[1.05rem] leading-none font-semibold tabular-nums">
-              <bdi dir="ltr">{s.text}</bdi>
+              <AmountButton of={s.of}>
+                <bdi dir="ltr">{s.text}</bdi>
+              </AmountButton>
             </dd>
           </div>
         ))}

@@ -77,7 +77,15 @@ export interface ForecastRange {
   /** Past periods the range was built from. */
   cyclesUsed: number;
   /** Totals of those past periods, oldest first. */
-  history: Array<{ periodStart: string; periodEnd: string; total: number }>;
+  history: Array<{ periodStart: string; periodEnd: string; total: number; usual: number }>;
+  /** What `fixedRemaining` is made of, by date. */
+  fixedItems: Array<{ merchant: string; date: string; amount: number; installment: boolean }>;
+  /**
+   * Everyday spending from this day of the period on, in each past period,
+   * oldest first, and how much heavier (over 1) this period started. Null
+   * with too little history, when the range just continues the current pace.
+   */
+  rest: { pace: number; periods: Array<{ periodStart: string; periodEnd: string; amount: number }> } | null;
 }
 
 export interface CommittedPlan {
@@ -112,6 +120,8 @@ export interface UpcomingCharge {
   /** Variable bills and projected installments are estimates. */
   estimated: boolean;
   seriesKey?: string;
+  /** The login whose bill it is, for a card bill. */
+  credentialId?: number;
 }
 
 export interface FeeLine {
@@ -174,6 +184,8 @@ export interface BudgetSuggestion {
   median: number;
   /** Of the last six periods, how many had spending here. */
   activeCycles: number;
+  /** What each of them came to, newest first. */
+  periods: Array<{ periodStart: string; periodEnd: string; amount: number }>;
 }
 
 export interface MerchantMergeSuggestion {

@@ -193,3 +193,9 @@ export function formatRangeLabel(start: Date, end: Date, locale?: Locale): strin
   const fmt = (d: Date) => d.toLocaleDateString(bcp, showYear ? { ...opts, year: "numeric" } : opts);
   return start.getTime() === end.getTime() ? fmt(start) : `${fmt(start)} – ${fmt(end)}`;
 }
+
+/** `n` days after a local YYYY-MM-DD day. */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return toISODay(new Date(y, m - 1, d + n));
+}

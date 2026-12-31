@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { CreditCard, Scale, TriangleAlert, Wallet } from "lucide-react";
@@ -8,6 +8,8 @@ import { toast } from "@/lib/toast";
 import type { Locale } from "@/i18n/routing";
 import { useAccess } from "@/components/access-provider";
 import { ManualAccountDialog } from "@/components/manual/manual-account-dialog";
+import { AmountButton, AmountCover, COVERED_AMOUNT, type BreakdownSource } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { Button } from "@/components/ui/button";
 import { HelpTip, type HelpTopic } from "@/components/ui/help-tip";
 import { Switch } from "@/components/ui/switch";
@@ -41,7 +43,7 @@ const minus = (n: number) => (n < 0 ? "−" : "");
  */
 export function LeftCard() {
   const t = useTranslations("home.left");
-  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: getCash });
+  const { data, isLoading } = useQuery({ queryKey: ["home", "cash"], queryFn: () => getCash() });
   if (isLoading) return <CardSkeleton label={t("label")} height={150} />;
   if (!data) return null;
   return data.left ? <Left data={data} left={data.left} /> : <BalanceSetup data={data} />;
@@ -70,9 +72,8 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
     Math.round((parseLocalDate(data.periodEnd).getTime() - parseLocalDate(data.today).getTime()) / 86_400_000) + 1
   );
   // Rent and other bills still to come are spoken for, including those landing right after the period.
-  const billsDue = -[...data.events, ...data.later]
-    .filter((e) => e.kind === "bill" || e.kind === "saving")
-    .reduce((s, e) => s + e.amount, 0);
+  const billsAhead = [...data.events, ...data.later].filter((e) => e.kind === "bill" || e.kind === "saving");
+  const billsDue = -billsAhead.reduce((s, e) => s + e.amount, 0);
   const perDay = days >= MIN_DAYS_FOR_PACE ? (left.left - billsDue) / days : 0;
   const shows = useStored<Shows>(SHOWS_KEY, parseShows, "left");
   // The two only differ while card purchases wait to be charged.
@@ -80,17 +81,19 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
   const asBank = canSwitch && shows === "bank";
   const main = asBank ? data.available : left.left;
   const end = parseLocalDate(data.periodEnd).toLocaleDateString(bcpFor(locale), { day: "numeric", month: "short" });
-  const steps: { key: string; help: HelpTopic; label: string; amount: number; first?: boolean }[] = [
-    ...(left.carryOver ? [{ key: "carriedIn", help: "carriedIn" as const, label: t("carriedIn"), amount: left.carriedIn, first: true }] : []),
-    { key: "income", help: "income", label: t("income"), amount: left.income, first: !left.carryOver },
-    { key: "spent", help: "spent", label: t("spent"), amount: -left.spent },
+  const cash = useSources().cash(data);
+  const from = cash.left(left);
+  const steps: { key: string; help: HelpTopic; label: string; amount: number; first?: boolean; of: BreakdownSource }[] = [
+    ...(left.carryOver ? [{ key: "carriedIn", help: "carriedIn" as const, label: t("carriedIn"), amount: left.carriedIn, first: true, of: from.carriedIn }] : []),
+    { key: "income", help: "income", label: t("income"), amount: left.income, first: !left.carryOver, of: from.income },
+    { key: "spent", help: "spent", label: t("spent"), amount: -left.spent, of: from.spent },
     ...(Math.abs(left.saved) >= 1
-      ? [{ key: "saved", help: "saved" as const, label: t(left.saved > 0 ? "saved" : "unsaved"), amount: -left.saved }]
+      ? [{ key: "saved", help: "saved" as const, label: t(left.saved > 0 ? "saved" : "unsaved"), amount: -left.saved, of: from.saved }]
       : []),
     ...(left.carryOver && Math.abs(left.other) >= 1
-      ? [{ key: "other", help: "other" as const, label: t("other"), amount: left.other }]
+      ? [{ key: "other", help: "other" as const, label: t("other"), amount: left.other, of: from.other }]
       : []),
-    ...(asBank ? [{ key: "cardsWaiting", help: "cardsWaiting" as const, label: t("cardsWaiting"), amount: left.cardsDue }] : []),
+    ...(asBank ? [{ key: "cardsWaiting", help: "cardsWaiting" as const, label: t("cardsWaiting"), amount: left.cardsDue, of: () => cash.cardsDue(left.cardsDue) }] : []),
   ];
 
   return (
@@ -130,16 +133,22 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
               main < 0 ? "text-status-over" : "text-primary"
             )}
           >
-            <bdi dir="ltr">
-              {minus(main)}
-              {formatWhole(main, locale)}
-            </bdi>
+            <AmountButton of={asBank ? cash.available : from.total}>
+              <bdi dir="ltr">
+                {minus(main)}
+                {formatWhole(main, locale)}
+              </bdi>
+            </AmountButton>
           </div>
           <p className="mt-2.5 text-[13px] text-muted-foreground tabular-nums">
             {asBank
               ? t("bankNow")
               : perDay >= 1
-              ? t(billsDue >= 1 ? "perDayAfterBills" : "perDay", { amount: formatWhole(perDay, locale), date: end })
+              ? t.rich(billsDue >= 1 ? "perDayAfterBills" : "perDay", {
+                  amount: formatWhole(perDay, locale),
+                  date: end,
+                  a: (chunks) => <AmountButton of={() => from.perDay(perDay, days, billsAhead)}>{chunks}</AmountButton>,
+                })
               : left.carryOver
                 ? t("real")
                 : t("thisPeriodOnly")}
@@ -148,13 +157,17 @@ function Left({ data, left }: { data: CashStatus; left: NonNullable<CashStatus["
 
         <dl className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-stretch lg:justify-end">
           {steps.map((s) => (
-            <div key={s.key} className="min-w-0 rounded-xl bg-muted/60 px-3.5 py-2.5 sm:min-w-28">
+            <div
+              key={s.key}
+              className="group/amount relative min-w-0 rounded-xl bg-muted/60 px-3.5 py-2.5 transition-colors hover:bg-muted sm:min-w-28"
+            >
+              <AmountCover of={s.of} label={s.label} />
               <dt className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
                 <span className="truncate">{s.label}</span>
-                <HelpTip topic={s.help} />
+                <HelpTip topic={s.help} className="z-10" />
               </dt>
               <dd className="mt-1 text-[1.05rem] font-semibold leading-none tabular-nums">
-                <bdi dir="ltr">
+                <bdi dir="ltr" className={COVERED_AMOUNT}>
                   {s.first ? minus(s.amount) : s.amount < 0 ? "− " : "+ "}
                   {formatWhole(s.amount, locale)}
                 </bdi>
@@ -179,6 +192,10 @@ export function BalanceNotes({ data, cardsDue, asBank }: { data: CashStatus; car
   const [aligning, setAligning] = useState(false);
   const stale = data.accounts.filter((a) => a.stale && !a.savings);
   const missing = data.withoutBalance[0];
+  const cash = useSources().cash(data);
+  const available = (chunks: ReactNode) => <AmountButton of={cash.available}>{chunks}</AmountButton>;
+  const cards = (chunks: ReactNode) => <AmountButton of={() => cash.cardsDue(cardsDue)}>{chunks}</AmountButton>;
+  const after = (chunks: ReactNode) => <AmountButton of={() => cash.afterCards(t("label"), cardsDue, "left")}>{chunks}</AmountButton>;
   if (readOnly && cardsDue < 1 && stale.length === 0 && !missing) return null;
 
   return (
@@ -189,8 +206,8 @@ export function BalanceNotes({ data, cardsDue, asBank }: { data: CashStatus; car
           <CreditCard className="mt-px size-4 shrink-0" aria-hidden />
           <span>
             {asBank
-              ? t("afterCards", { amount: formatWhole(cardsDue, locale), left: `${minus(data.available - cardsDue)}${formatWhole(data.available - cardsDue, locale)}` })
-              : t("cardsDue", { bank: `${minus(data.available)}${formatWhole(data.available, locale)}`, amount: formatWhole(cardsDue, locale) })}
+              ? t.rich("afterCards", { c: cards, l: after, amount: formatWhole(cardsDue, locale), left: `${minus(data.available - cardsDue)}${formatWhole(data.available - cardsDue, locale)}` })
+              : t.rich("cardsDue", { b: available, c: cards, bank: `${minus(data.available)}${formatWhole(data.available, locale)}`, amount: formatWhole(cardsDue, locale) })}
           </span>
         </li>
       ) : null}

@@ -209,8 +209,7 @@ export function upcomingCharges(
   }
   const bills = new Map<string, { date: string; credentialId: number; amount: number }>();
   for (const r of rows) {
-    if (r.credentialId === null || !CARD_PROVIDERS.has(r.provider)) continue;
-    if (r.chargeDay <= today || r.chargeDay > until || daysBetween(r.day, r.chargeDay) < 0) continue;
+    if (r.credentialId === null || r.chargeDay > until || !waitsForBill(r, today)) continue;
     const key = `${r.credentialId}|${r.chargeDay}`;
     const b = bills.get(key) ?? { date: r.chargeDay, credentialId: r.credentialId, amount: 0 };
     b.amount -= r.amount;
@@ -223,11 +222,17 @@ export function upcomingCharges(
       merchant: cardLabels.get(b.credentialId) ?? "",
       amount: round2(b.amount),
       kind: "card_bill",
+      credentialId: b.credentialId,
       // Purchases keep arriving until the statement closes.
       estimated: true,
     });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.amount - a.amount));
+}
+
+/** A card purchase whose bill hasn't been charged yet. */
+export function waitsForBill(r: InsightRow, today: string): boolean {
+  return CARD_PROVIDERS.has(r.provider) && r.chargeDay > today && daysBetween(r.day, r.chargeDay) >= 0;
 }
 
 function round2(n: number): number {

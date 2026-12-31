@@ -189,6 +189,8 @@ export function Dashboard() {
           data={summary}
           loading={summaryQuery.isLoading}
           monthLabel={monthLabel}
+          from={from}
+          to={to}
         />
 
         <div className="grid gap-6 min-[1400px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">

@@ -9,6 +9,8 @@ import { translateCategoryName, translateProviderName } from "@/lib/i18n-data";
 import type { Locale } from "@/i18n/routing";
 import type { HomeRecentTransaction } from "@/lib/types";
 import { transactionName } from "@/lib/transaction-name";
+import { AmountButton, type BreakdownSpec } from "@/components/breakdown/breakdown";
+import { useSources } from "@/components/breakdown/sources";
 import { CardShell, CardAction } from "./card-shell";
 import { categoryIconFor } from "./category-icon";
 import { bcpFor, tintFor } from "./home-format";
@@ -26,7 +28,9 @@ interface DayGroup {
 
 export function RecentTransactionsCard({ items }: Props) {
   const t = useTranslations("home");
+  const tCat = useTranslations("categoriesSeeded");
   const locale = useLocale() as Locale;
+  const sources = useSources();
 
   if (items.length === 0) {
     return (
@@ -39,6 +43,23 @@ export function RecentTransactionsCard({ items }: Props) {
   }
 
   const groups = groupByDay(items);
+  const ofDay = (group: DayGroup): BreakdownSpec => ({
+    title: `${sources.t("spending")} · ${dayLabel(group.date)}`,
+    amount: group.spent,
+    lines: [
+      ...group.items
+        .filter(countsAsSpent)
+        .map((txn) => ({
+          key: String(txn.id),
+          label: transactionName(txn),
+          note: txn.categoryName ? translateCategoryName(txn.categoryName, tCat) : t("uncategorized"),
+          swatch: txn.categoryColor ?? "var(--muted-foreground)",
+          amount: -txn.chargedAmount,
+          href: `/transactions?search=${encodeURIComponent(transactionName(txn))}`,
+        })),
+      sources.totalLine(group.spent),
+    ],
+  });
 
   return (
     <CardShell
@@ -58,7 +79,7 @@ export function RecentTransactionsCard({ items }: Props) {
               <span>{dayLabel(group.date)}</span>
               {group.spent > 0 && (
                 <span className="font-medium normal-case tracking-normal tabular-nums">
-                  {formatCurrency(group.spent, "ILS", locale)}
+                  <AmountButton of={() => ofDay(group)}>{formatCurrency(group.spent, "ILS", locale)}</AmountButton>
                 </span>
               )}
             </div>
@@ -169,6 +190,8 @@ function Row({ txn, locale }: { txn: HomeRecentTransaction; locale: Locale }) {
   );
 }
 
+const countsAsSpent = (txn: HomeRecentTransaction) => txn.kind === "expense" && txn.isCounted;
+
 function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
@@ -184,7 +207,7 @@ function groupByDay(items: HomeRecentTransaction[]): DayGroup[] {
       groups.push(group);
     }
     group.items.push(txn);
-    if (txn.kind === "expense" && txn.isCounted) {
+    if (countsAsSpent(txn)) {
       group.spent -= txn.chargedAmount;
     }
   }

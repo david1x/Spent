@@ -4,6 +4,7 @@ import {
   type TransactionKindFilter,
 } from "@/server/db/queries/transactions";
 import { getWorkspaceIdFromRequest } from "@/server/lib/workspace-context";
+import { readListParams } from "@/server/lib/transaction-list-params";
 import { withRequestScope } from "@/server/lib/scope";
 import { createManualTransaction } from "@/server/db/queries/manual";
 import { manualResponse, readBody } from "@/server/lib/manual-response";
@@ -27,31 +28,8 @@ async function handleGET(request: Request) {
   const workspaceId = getWorkspaceIdFromRequest(request);
   const { searchParams } = new URL(request.url);
 
-  // Support multi-id filter ("?categoryIds=1&categoryIds=2") for parent
-  // category drilldowns (parent expands to its children client-side).
-  const categoryIds = searchParams
-    .getAll("categoryIds")
-    .map((v) => Number(v))
-    .filter((n) => Number.isFinite(n));
-
-  const credentialIds = searchParams
-    .getAll("credentialIds")
-    .map((v) => Number(v))
-    .filter((n) => Number.isFinite(n) && n > 0);
-
-  // "12" is a whole login, "12:4321" one card under it.
-  const accounts = searchParams
-    .getAll("accounts")
-    .filter((k) => /^\d+(:[A-Za-z0-9-]{1,32})?$/.test(k));
-
   const result = queryTransactions(workspaceId, {
-    from: searchParams.get("from") ?? undefined,
-    to: searchParams.get("to") ?? undefined,
-    search: searchParams.get("search") ?? undefined,
-    category: searchParams.has("category")
-      ? Number(searchParams.get("category"))
-      : undefined,
-    categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
+    ...readListParams(searchParams),
     sort: searchParams.get("sort") ?? undefined,
     order: (searchParams.get("order") as "asc" | "desc") ?? undefined,
     limit: searchParams.has("limit")
@@ -61,12 +39,7 @@ async function handleGET(request: Request) {
       ? Number(searchParams.get("offset"))
       : undefined,
     kind: parseKind(searchParams.get("kind")),
-    provider: searchParams.get("provider") ?? undefined,
-    credentialIds: credentialIds.length > 0 ? credentialIds : undefined,
-    accounts: accounts.length > 0 ? accounts : undefined,
     withAggregates: searchParams.get("aggregates") === "1",
-    reviewOnly: searchParams.get("review") === "1",
-    byPurchaseDay: searchParams.get("dates") === "purchase",
   });
 
   return NextResponse.json(result);
