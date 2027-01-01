@@ -12,7 +12,9 @@ import { SyncProvider } from "@/components/dashboard/sync-button";
 import { AppSidebar } from "./app-sidebar";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { AmountsToggle } from "./amounts-toggle";
-import { ScopePicker, ScopeStrip } from "./scope-picker";
+import { ContextStrip } from "./context-strip";
+import { ScopePicker } from "./scope-picker";
+import { WorkspaceKeeper } from "./workspace-switcher";
 import { QuickAddButton, QuickAddProvider } from "@/components/manual/quick-add";
 import { useAccess } from "@/components/access-provider";
 import { useWelcomeDone, WelcomeGuide } from "@/components/guide/welcome-guide";
@@ -28,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SyncProvider>
         <QuickAddProvider>
         <BreakdownProvider>
+        <WorkspaceKeeper />
         <AppSidebar />
         {/* Room for the fixed bottom tab bar and "+" button on phones and tablets. min-w-0
             so long, truncated text can't widen the page past the screen. */}
@@ -130,7 +133,7 @@ export function PageHeader({
           </>
         ) : null}
       </div>
-      <ScopeStrip />
+      <ContextStrip />
     </header>
   );
 }

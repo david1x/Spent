@@ -11,7 +11,7 @@ import { setScope, useScope } from "@/lib/scope-store";
 import { cn } from "@/lib/utils";
 
 /** The banks a filter can pick from, and what is picked now. */
-function useScopeBanks() {
+export function useScopeBanks() {
   const queryClient = useQueryClient();
   const scope = useScope();
   const { data: integrations } = useQuery({ queryKey: ["integrations"], queryFn: listIntegrations });
@@ -27,31 +27,8 @@ function useScopeBanks() {
 
 type ScopeBank = ReturnType<typeof useScopeBanks>["banks"][number];
 
-const nameOf = (b: ScopeBank) =>
+export const nameOf = (b: ScopeBank) =>
   b.integration.label && b.integration.label !== b.info?.name ? b.integration.label : (b.info?.name ?? b.integration.provider);
-
-/**
- * On a phone the picker is only an icon, so a filter that's on says so in
- * words: a forgotten one makes every total look wrong.
- */
-export function ScopeStrip() {
-  const t = useTranslations("nav");
-  const { selected, apply } = useScopeBanks();
-  if (selected.length === 0) return null;
-  return (
-    <div className="flex items-center gap-2 border-t border-primary/20 bg-primary/10 px-3 py-1 text-[12.5px] sm:hidden">
-      <Wallet className="size-3.5 shrink-0 text-primary" aria-hidden />
-      <span className="min-w-0 flex-1 truncate">{t("scopeOnly", { banks: selected.map(nameOf).join(", ") })}</span>
-      <button
-        type="button"
-        onClick={() => apply([])}
-        className="-me-1.5 shrink-0 rounded-md px-1.5 py-1 font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {t("scopeShowAll")}
-      </button>
-    </div>
-  );
-}
 
 /**
  * Header picker for the budget scope: all accounts, or one or more bank

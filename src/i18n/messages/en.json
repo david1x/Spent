@@ -1453,6 +1453,7 @@
   },
   "workspaceSwitcher": {
     "workspace": "Workspace",
+    "current": "Workspace: {name}. Press to open the list",
     "workspaces": "Workspaces",
     "newWorkspace": "New workspace",
     "manageWorkspaces": "Manage workspaces"
@@ -3009,6 +3010,7 @@
     "aiProvider": "Who sorts the transactions into categories. Ollama runs only on your computer. Claude sends the transaction names over the internet.",
     "backupPassword": "Locks the backup file. Without this password nobody can open it, not even you, so keep it somewhere safe.",
     "backupFile": "A backup file this app made before. Restoring replaces what's here now.",
+    "workspaceStrip": "The workspace you're looking at. Every amount on screen belongs to it alone. Press the name to move to another one.",
     "workspaceName": "A workspace keeps its own banks, budgets and transactions, separate from the others. The name is only for you.",
     "accountLabel": "A name of your own for this bank or card, shown everywhere instead of the bank's name.",
     "bankLogin": "The same details you use on the bank's website. They're kept encrypted on your computer and used only to bring transactions.",
